@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "AstroX Business Suite",
+    "slug": "astrox-business-suite",
+    "version": "1.0.0",
+    "scheme": "astrox",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#090B14",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.astroxdigital.businesssuite"
+    },
+    "android": {
+      "package": "com.astroxdigital.businesssuite",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#090B14",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#090B14",
+          "image": "./assets/icon.png",
+          "imageWidth": 140
+        }
+      ],
+      "expo-notifications",
+      "@react-native-google-signin/google-signin",
+      "expo-sharing",
+      "expo-document-picker"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

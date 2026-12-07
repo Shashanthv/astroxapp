@@ -1,0 +1,590 @@
+import React, { useMemo, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Package, Plus, Trash, X } from 'phosphor-react-native';
+import { useAppTheme } from '../../src/theme/ThemeProvider';
+import { radii, spacing, typography } from '../../src/theme/tokens';
+import { commercialApi } from '../../src/api/commercialApi';
+import { crmApi } from '../../src/api/crmApi';
+import { ApiClientError } from '../../src/api/client';
+import { SaveQuotationItemPayload, ServiceDto, ServicePackageDto } from '../../src/types/commercial';
+import { GlassCard } from '../../src/components/ui/GlassCard';
+import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
+import { StatusFeedbackBanner } from '../../src/components/ui/StatusFeedbackBanner';
+
+export default function CreateQuotationScreen() {
+  const { theme } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
+  const today = new Date().toISOString().slice(0, 10);
+  const expiryDefault = new Date(Date.now() + 15 * 86400_000).toISOString().slice(0, 10);
+
+  const [recipientMode, setRecipientMode] = useState<'client' | 'lead' | 'manual'>('client');
+  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [manualName, setManualName] = useState('');
+  const [manualAddress, setManualAddress] = useState('');
+  const [manualGst, setManualGst] = useState('');
+  const [quotationDate, setQuotationDate] = useState(today);
+  const [expiryDate, setExpiryDate] = useState(expiryDefault);
+  const [customCharges, setCustomCharges] = useState('0');
+  const [paymentTerms, setPaymentTerms] = useState('50% advance, 50% upon delivery');
+  const [projectTimeline, setProjectTimeline] = useState('4 weeks');
+  const [terms, setTerms] = useState('Quotation valid for 15 days. GST extra as applicable.');
+  const [items, setItems] = useState<SaveQuotationItemPayload[]>([]);
+
+  const [servicePickerOpen, setServicePickerOpen] = useState(false);
+  const [customItemName, setCustomItemName] = useState('');
+  const [customItemPrice, setCustomItemPrice] = useState('');
+  const [customItemGst, setCustomItemGst] = useState('18');
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const { data: services } = useQuery({
+    queryKey: ['services', { activeOnly: true }],
+    queryFn: () => commercialApi.listServices({ activeOnly: true }),
+  });
+
+  const { data: clientsData } = useQuery({
+    queryKey: ['clients', 'picker'],
+    queryFn: () => crmApi.listClients({ pageSize: 50 }),
+    enabled: recipientMode === 'client',
+  });
+
+  const { data: leadsData } = useQuery({
+    queryKey: ['leads', 'picker'],
+    queryFn: () => crmApi.listLeads({ pageSize: 50 }),
+    enabled: recipientMode === 'lead',
+  });
+
+  const totals = useMemo(() => {
+    let subtotal = 0;
+    let discountTotal = 0;
+    let taxTotal = 0;
+
+    for (const item of items) {
+      const gross = item.quantity * item.unitPrice;
+      const disc = gross * (item.discountPercentage / 100);
+      const net = gross - disc;
+      const tax = net * (item.gstPercentage / 100);
+      subtotal += gross;
+      discountTotal += disc;
+      taxTotal += tax;
+    }
+
+    const extra = Number(customCharges) || 0;
+    const grandTotal = subtotal - discountTotal + taxTotal + extra;
+    return { subtotal, discountTotal, taxTotal, extra, grandTotal };
+  }, [items, customCharges]);
+
+  const addServiceItem = (service: ServiceDto, pkg?: ServicePackageDto) => {
+    setItems((prev) => [
+      ...prev,
+      {
+        serviceId: service.id,
+        servicePackageId: pkg?.id ?? null,
+        itemName: pkg ? `${service.name} — ${pkg.packageName}` : service.name,
+        description: pkg?.description ?? service.shortDescription,
+        quantity: 1,
+        unitPrice: pkg ? pkg.price : service.basePrice,
+        discountPercentage: pkg ? pkg.discountPercentage : service.discountPercentage,
+        gstPercentage: service.gstPercentage,
+      },
+    ]);
+    setServicePickerOpen(false);
+  };
+
+  const addCustomLineItem = () => {
+    const price = Number(customItemPrice);
+    const gst = Number(customItemGst || '18');
+    if (!customItemName.trim() || Number.isNaN(price) || price < 0) return;
+
+    setItems((prev) => [
+      ...prev,
+      {
+        itemName: customItemName.trim(),
+        quantity: 1,
+        unitPrice: price,
+        discountPercentage: 0,
+        gstPercentage: Number.isNaN(gst) ? 18 : gst,
+      },
+    ]);
+    setCustomItemName('');
+    setCustomItemPrice('');
+  };
+
+  const updateItemField = (index: number, patch: Partial<SaveQuotationItemPayload>) => {
+    setItems((prev) => prev.map((it, idx) => (idx === index ? { ...it, ...patch } : it)));
+  };
+
+  const handleSave = async (saveAsDraft: boolean) => {
+    setErrorMessage(null);
+    if (items.length === 0) {
+      setErrorMessage('Add at least one service or custom line item.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const created = await commercialApi.createQuotation({
+        quotationDate,
+        expiryDate,
+        clientId: recipientMode === 'client' ? selectedClientId : null,
+        leadId: recipientMode === 'lead' ? selectedLeadId : null,
+        clientNameOverride: recipientMode === 'manual' ? manualName : null,
+        clientAddressOverride: recipientMode === 'manual' ? manualAddress : null,
+        clientGstOverride: recipientMode === 'manual' ? manualGst : null,
+        customCharges: Number(customCharges) || 0,
+        paymentTerms,
+        projectTimeline,
+        termsAndConditions: terms,
+        saveAsDraft,
+        items,
+      });
+
+      await queryClient.invalidateQueries({ queryKey: ['quotations'] });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      router.replace(`/quotations/${created.id}`);
+    } catch (err) {
+      setErrorMessage(err instanceof ApiClientError ? err.message : 'Unable to save quotation.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: theme.background }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: Math.max(insets.top, spacing.md) + 8, paddingBottom: 60 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.topBar}>
+          <Pressable
+            onPress={() => router.back()}
+            style={[styles.iconBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+          >
+            <ArrowLeft size={20} color={theme.textPrimary} />
+          </Pressable>
+          <Text style={[typography.h1, { color: theme.textPrimary }]}>New Quotation</Text>
+        </View>
+
+        {errorMessage ? (
+          <View style={{ marginBottom: spacing.md }}>
+            <StatusFeedbackBanner variant="error" message={errorMessage} />
+          </View>
+        ) : null}
+
+        {/* Recipient Section */}
+        <GlassCard style={{ marginBottom: spacing.md }}>
+          <Text style={[typography.h3, { color: theme.textPrimary, marginBottom: spacing.sm }]}>
+            Recipient
+          </Text>
+          <View style={styles.segmentRow}>
+            {(['client', 'lead', 'manual'] as const).map((m) => {
+              const active = recipientMode === m;
+              return (
+                <Pressable
+                  key={m}
+                  onPress={() => setRecipientMode(m)}
+                  style={[
+                    styles.segmentBtn,
+                    {
+                      backgroundColor: active ? theme.brand.primary : theme.surfaceMuted,
+                      borderColor: active ? theme.brand.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={[typography.caption, { color: active ? '#FFFFFF' : theme.textSecondary }]}>
+                    {m.toUpperCase()}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {recipientMode === 'client' ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerScroll}>
+              {(clientsData?.items ?? []).map((c) => {
+                const active = selectedClientId === c.id;
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => setSelectedClientId(c.id)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? theme.brand.primary : theme.surfaceElevated,
+                        borderColor: active ? theme.brand.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text style={[typography.caption, { color: active ? '#FFFFFF' : theme.textSecondary }]}>
+                      {c.businessName}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+
+          {recipientMode === 'lead' ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerScroll}>
+              {(leadsData?.items ?? []).map((l) => {
+                const active = selectedLeadId === l.id;
+                return (
+                  <Pressable
+                    key={l.id}
+                    onPress={() => setSelectedLeadId(l.id)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? theme.brand.primary : theme.surfaceElevated,
+                        borderColor: active ? theme.brand.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text style={[typography.caption, { color: active ? '#FFFFFF' : theme.textSecondary }]}>
+                      {l.businessName}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+
+          {recipientMode === 'manual' ? (
+            <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
+              <TextInput
+                value={manualName}
+                onChangeText={setManualName}
+                placeholder="Client / Business Name *"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+              />
+              <TextInput
+                value={manualAddress}
+                onChangeText={setManualAddress}
+                placeholder="Address (optional)"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+              />
+              <TextInput
+                value={manualGst}
+                onChangeText={setManualGst}
+                placeholder="GST Number (optional)"
+                placeholderTextColor={theme.textMuted}
+                autoCapitalize="characters"
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+              />
+            </View>
+          ) : null}
+
+          <View style={styles.twoCol}>
+            <View style={{ flex: 1 }}>
+              <Text style={[typography.micro, { color: theme.textMuted, marginBottom: 4 }]}>DATE</Text>
+              <TextInput
+                value={quotationDate}
+                onChangeText={setQuotationDate}
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[typography.micro, { color: theme.textMuted, marginBottom: 4 }]}>EXPIRY DATE</Text>
+              <TextInput
+                value={expiryDate}
+                onChangeText={setExpiryDate}
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+              />
+            </View>
+          </View>
+        </GlassCard>
+
+        {/* Line Items */}
+        <GlassCard style={{ marginBottom: spacing.md }}>
+          <View style={styles.rowBetween}>
+            <Text style={[typography.h3, { color: theme.textPrimary }]}>
+              Line Items ({items.length})
+            </Text>
+            <Pressable
+              onPress={() => setServicePickerOpen(true)}
+              style={[styles.pickSvcBtn, { backgroundColor: theme.brand.primarySoft }]}
+            >
+              <Package size={16} color={theme.brand.primary} weight="bold" />
+              <Text style={[typography.caption, { color: theme.brand.primary }]}>From Catalogue</Text>
+            </Pressable>
+          </View>
+
+          {items.map((item, idx) => (
+            <View
+              key={`${item.itemName}-${idx}`}
+              style={[styles.lineCard, { backgroundColor: theme.surfaceMuted, borderColor: theme.borderSubtle }]}
+            >
+              <View style={styles.rowBetween}>
+                <Text style={[typography.h3, { color: theme.textPrimary, flex: 1 }]}>{item.itemName}</Text>
+                <Pressable onPress={() => setItems((prev) => prev.filter((_, i) => i !== idx))}>
+                  <Trash size={17} color={theme.danger} />
+                </Pressable>
+              </View>
+
+              <View style={styles.fourCol}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[typography.micro, { color: theme.textMuted }]}>QTY</Text>
+                  <TextInput
+                    value={String(item.quantity)}
+                    onChangeText={(v) => updateItemField(idx, { quantity: Number(v) || 1 })}
+                    keyboardType="numeric"
+                    style={[styles.miniInput, typography.caption, { color: theme.textPrimary, borderColor: theme.border }]}
+                  />
+                </View>
+                <View style={{ flex: 2 }}>
+                  <Text style={[typography.micro, { color: theme.textMuted }]}>RATE (₹)</Text>
+                  <TextInput
+                    value={String(item.unitPrice)}
+                    onChangeText={(v) => updateItemField(idx, { unitPrice: Number(v) || 0 })}
+                    keyboardType="numeric"
+                    style={[styles.miniInput, typography.caption, { color: theme.textPrimary, borderColor: theme.border }]}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[typography.micro, { color: theme.textMuted }]}>DISC%</Text>
+                  <TextInput
+                    value={String(item.discountPercentage)}
+                    onChangeText={(v) => updateItemField(idx, { discountPercentage: Number(v) || 0 })}
+                    keyboardType="numeric"
+                    style={[styles.miniInput, typography.caption, { color: theme.textPrimary, borderColor: theme.border }]}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[typography.micro, { color: theme.textMuted }]}>GST%</Text>
+                  <TextInput
+                    value={String(item.gstPercentage)}
+                    onChangeText={(v) => updateItemField(idx, { gstPercentage: Number(v) || 0 })}
+                    keyboardType="numeric"
+                    style={[styles.miniInput, typography.caption, { color: theme.textPrimary, borderColor: theme.border }]}
+                  />
+                </View>
+              </View>
+            </View>
+          ))}
+
+          {/* Add Custom Item */}
+          <View style={[styles.customBuilder, { borderColor: theme.border }]}>
+            <Text style={[typography.caption, { color: theme.textSecondary }]}>Add Custom Service</Text>
+            <TextInput
+              value={customItemName}
+              onChangeText={setCustomItemName}
+              placeholder="Custom service name"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+            />
+            <View style={styles.twoCol}>
+              <TextInput
+                value={customItemPrice}
+                onChangeText={setCustomItemPrice}
+                placeholder="Price (₹)"
+                placeholderTextColor={theme.textMuted}
+                keyboardType="numeric"
+                style={[styles.input, { flex: 1 }, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+              />
+              <TextInput
+                value={customItemGst}
+                onChangeText={setCustomItemGst}
+                placeholder="GST %"
+                placeholderTextColor={theme.textMuted}
+                keyboardType="numeric"
+                style={[styles.input, { width: 90 }, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+              />
+            </View>
+            <Pressable onPress={addCustomLineItem} style={[styles.addCustomBtn, { backgroundColor: theme.brand.accentSoft }]}>
+              <Plus size={15} color={theme.brand.accent} weight="bold" />
+              <Text style={[typography.caption, { color: theme.brand.accent }]}>Add Custom Item</Text>
+            </Pressable>
+          </View>
+        </GlassCard>
+
+        {/* Totals & Terms */}
+        <GlassCard style={{ marginBottom: spacing.md }}>
+          <Text style={[typography.h3, { color: theme.textPrimary, marginBottom: spacing.sm }]}>
+            Summary & Terms
+          </Text>
+          <View style={styles.summaryRow}>
+            <Text style={[typography.body, { color: theme.textSecondary }]}>Subtotal</Text>
+            <Text style={[typography.bodyMedium, { color: theme.textPrimary }]}>
+              ₹{Math.round(totals.subtotal).toLocaleString('en-IN')}
+            </Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={[typography.body, { color: theme.textSecondary }]}>Discounts</Text>
+            <Text style={[typography.bodyMedium, { color: theme.warning }]}>
+              - ₹{Math.round(totals.discountTotal).toLocaleString('en-IN')}
+            </Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={[typography.body, { color: theme.textSecondary }]}>GST Total</Text>
+            <Text style={[typography.bodyMedium, { color: theme.textPrimary }]}>
+              ₹{Math.round(totals.taxTotal).toLocaleString('en-IN')}
+            </Text>
+          </View>
+          <View style={[styles.summaryRow, { marginTop: 4 }]}>
+            <Text style={[typography.body, { color: theme.textSecondary }]}>Custom Charges (₹)</Text>
+            <TextInput
+              value={customCharges}
+              onChangeText={setCustomCharges}
+              keyboardType="numeric"
+              style={[styles.miniInput, { width: 100, textAlign: 'right' }, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+            />
+          </View>
+          <View style={[styles.grandRow, { borderTopColor: theme.border }]}>
+            <Text style={[typography.h2, { color: theme.textPrimary }]}>Grand Total</Text>
+            <Text style={[typography.h2, { color: theme.success }]}>
+              ₹{Math.round(totals.grandTotal).toLocaleString('en-IN')}
+            </Text>
+          </View>
+
+          <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
+            <TextInput
+              value={paymentTerms}
+              onChangeText={setPaymentTerms}
+              placeholder="Payment terms"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+            />
+            <TextInput
+              value={projectTimeline}
+              onChangeText={setProjectTimeline}
+              placeholder="Project timeline"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+            />
+            <TextInput
+              value={terms}
+              onChangeText={setTerms}
+              placeholder="Terms & conditions"
+              placeholderTextColor={theme.textMuted}
+              multiline
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+            />
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
+            <PrimaryButton
+              title="Save Draft"
+              variant="outline"
+              onPress={() => {
+                void handleSave(true);
+              }}
+              loading={busy}
+              style={{ flex: 1 }}
+            />
+            <PrimaryButton
+              title="Create & Send"
+              onPress={() => {
+                void handleSave(false);
+              }}
+              loading={busy}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </GlassCard>
+      </ScrollView>
+
+      {/* Service Catalogue Picker Modal */}
+      <Modal visible={servicePickerOpen} transparent animationType="slide" onRequestClose={() => setServicePickerOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalSheet, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}>
+            <View style={styles.rowBetween}>
+              <Text style={[typography.h2, { color: theme.textPrimary }]}>Select from Catalogue</Text>
+              <Pressable onPress={() => setServicePickerOpen(false)}>
+                <X size={20} color={theme.textMuted} />
+              </Pressable>
+            </View>
+            <ScrollView style={{ marginTop: spacing.md }}>
+              {(services ?? []).length === 0 ? (
+                <Text style={[typography.body, { color: theme.textMuted }]}>
+                  No active services in catalogue yet. Add services first or use Custom Item.
+                </Text>
+              ) : (
+                (services ?? []).map((svc) => (
+                  <View key={svc.id} style={[styles.svcPickCard, { borderColor: theme.borderSubtle }]}>
+                    <Pressable onPress={() => addServiceItem(svc)}>
+                      <Text style={[typography.h3, { color: theme.textPrimary }]}>{svc.name}</Text>
+                      <Text style={[typography.caption, { color: theme.brand.accent }]}>
+                        Base: ₹{Math.round(svc.basePrice).toLocaleString('en-IN')} • GST {svc.gstPercentage}%
+                      </Text>
+                    </Pressable>
+                    {svc.packages.map((pkg) => (
+                      <Pressable
+                        key={pkg.id}
+                        onPress={() => addServiceItem(svc, pkg)}
+                        style={[styles.pkgPickRow, { backgroundColor: theme.surfaceMuted }]}
+                      >
+                        <Text style={[typography.caption, { color: theme.textPrimary }]}>
+                          + {pkg.packageName}
+                        </Text>
+                        <Text style={[typography.caption, { color: theme.brand.primary }]}>
+                          ₹{Math.round(pkg.price).toLocaleString('en-IN')}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: spacing.lg },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.lg },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
+  segmentBtn: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radii.md, borderWidth: 1 },
+  pickerScroll: { gap: spacing.sm, paddingVertical: spacing.sm },
+  chip: { paddingHorizontal: spacing.md, paddingVertical: 7, borderRadius: radii.full, borderWidth: 1 },
+  input: { borderWidth: 1, borderRadius: radii.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  twoCol: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  pickSvcBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.full },
+  lineCard: { padding: spacing.md, borderRadius: radii.md, borderWidth: 1, marginTop: spacing.sm, gap: spacing.sm },
+  fourCol: { flexDirection: 'row', gap: spacing.xs },
+  miniInput: { borderWidth: 1, borderRadius: radii.sm, paddingHorizontal: 8, paddingVertical: 5, marginTop: 2 },
+  customBuilder: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, gap: spacing.sm },
+  addCustomBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 9, borderRadius: radii.md },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  grandRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, paddingTop: spacing.sm, marginTop: spacing.sm },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(6, 8, 18, 0.72)', justifyContent: 'flex-end' },
+  modalSheet: { borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, borderWidth: 1, padding: spacing.xl, maxHeight: '78%' },
+  svcPickCard: { paddingVertical: spacing.md, borderBottomWidth: 1, gap: 6 },
+  pkgPickRow: { flexDirection: 'row', justifyContent: 'space-between', padding: spacing.sm, borderRadius: radii.sm },
+});

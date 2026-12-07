@@ -1,0 +1,88 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: astrox-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-astrox_business_suite}
+      POSTGRES_USER: ${POSTGRES_USER:-astrox}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-astrox} -d ${POSTGRES_DB:-astrox_business_suite}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: astrox-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: astrox-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      ConnectionStrings__PostgreSQL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-astrox_business_suite};Username=${POSTGRES_USER:-astrox};Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__Redis: redis:6379,abortConnect=false
+      Jwt__Issuer: ${Jwt__Issuer:-AstroX.BusinessSuite.Api}
+      Jwt__Audience: ${Jwt__Audience:-AstroX.BusinessSuite.Mobile}
+      Jwt__SigningKey: ${Jwt__SigningKey:?Set Jwt__SigningKey (64+ chars) in .env}
+      Jwt__AccessTokenMinutes: ${Jwt__AccessTokenMinutes:-15}
+      Jwt__RefreshTokenDays: ${Jwt__RefreshTokenDays:-14}
+      Database__AutoMigrateAndSeed: ${Database__AutoMigrateAndSeed:-true}
+      BootstrapAdmin__Enabled: ${BootstrapAdmin__Enabled:-true}
+      BootstrapAdmin__Email: ${BootstrapAdmin__Email:-Astroxdigitalmarketing@gmail.com}
+      BootstrapAdmin__FullName: ${BootstrapAdmin__FullName:-AstroX Administrator}
+      BootstrapAdmin__Password: ${BootstrapAdmin__Password:?Set BootstrapAdmin__Password in .env}
+      GoogleAuth__WebClientId: ${GoogleAuth__WebClientId:-}
+      GoogleAuth__AndroidClientId: ${GoogleAuth__AndroidClientId:-}
+      GoogleAuth__ClientSecret: ${GoogleAuth__ClientSecret:-}
+      GoogleDrive__ApplicationName: ${GoogleDrive__ApplicationName:-AstroX Business Suite}
+      GoogleDrive__RootFolderId: ${GoogleDrive__RootFolderId:-}
+      GoogleDrive__SharedDriveId: ${GoogleDrive__SharedDriveId:-}
+      GoogleDrive__RefreshToken: ${GoogleDrive__RefreshToken:-}
+      GoogleDrive__ServiceAccountJsonPath: ${GoogleDrive__ServiceAccountJsonPath:-}
+    volumes:
+      - ./secrets:/app/secrets:ro
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: astrox-caddy
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pg_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
