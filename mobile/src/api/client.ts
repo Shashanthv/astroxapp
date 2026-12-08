@@ -144,7 +144,18 @@ export function normalizeApiError(err: unknown): ApiClientError {
     }
 
     const data = err.response.data;
+    const fieldErrorSummary = data?.errors
+      ? Object.entries(data.errors)
+          .flatMap(([field, msgs]) =>
+            Array.isArray(msgs) ? msgs.map((m) => (field ? `${field}: ${m}` : m)) : []
+          )
+          .filter(Boolean)
+          .slice(0, 3)
+          .join('\n')
+      : '';
+
     const message =
+      fieldErrorSummary ||
       data?.detail ||
       data?.title ||
       (err.response.status === 429

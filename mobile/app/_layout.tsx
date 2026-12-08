@@ -10,6 +10,7 @@ import { ThemeProvider, useAppTheme } from '../src/theme/ThemeProvider';
 import { useAuthStore } from '../src/store/authStore';
 import { secureStorage } from '../src/storage/secureStorage';
 import { AnimatedSplashOverlay } from '../src/components/ui/AnimatedSplashOverlay';
+import { CompulsoryUpdateModal } from '../src/components/ui/CompulsoryUpdateModal';
 import { ThemePreference } from '../src/theme/ThemeProvider';
 import { reportsApi } from '../src/api/reportsApi';
 import { configureAndroidNotificationChannels } from '../src/utils/notifications';
@@ -110,6 +111,9 @@ function RootNavigator() {
         <Stack.Screen name="tasks/index" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="tasks/create" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="tasks/[id]" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="influencers/index" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="influencers/create" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="influencers/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="notifications/index" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="documents/index" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="reports/index" options={{ animation: 'slide_from_right' }} />
@@ -117,6 +121,7 @@ function RootNavigator() {
         <Stack.Screen name="settings/activity-logs" options={{ animation: 'slide_from_right' }} />
       </Stack>
       <AnimatedSplashOverlay isReady={isHydrated} />
+      <CompulsoryUpdateModal />
     </View>
   );
 }

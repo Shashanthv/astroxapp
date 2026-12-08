@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -23,6 +24,7 @@ import { SaveQuotationItemPayload, ServiceDto, ServicePackageDto } from '../../s
 import { GlassCard } from '../../src/components/ui/GlassCard';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { StatusFeedbackBanner } from '../../src/components/ui/StatusFeedbackBanner';
+import { DatePickerField } from '../../src/components/ui/DatePickerField';
 
 export default function CreateQuotationScreen() {
   const { theme } = useAppTheme();
@@ -42,12 +44,23 @@ export default function CreateQuotationScreen() {
   const [quotationDate, setQuotationDate] = useState(today);
   const [expiryDate, setExpiryDate] = useState(expiryDefault);
   const [customCharges, setCustomCharges] = useState('0');
+  const [gstEnabled, setGstEnabled] = useState(true);
   const [paymentTerms, setPaymentTerms] = useState('50% advance, 50% upon delivery');
   const [projectTimeline, setProjectTimeline] = useState('4 weeks');
   const [terms, setTerms] = useState('Quotation valid for 15 days. GST extra as applicable.');
   const [items, setItems] = useState<SaveQuotationItemPayload[]>([]);
 
   const [servicePickerOpen, setServicePickerOpen] = useState(false);
+  const [clientPickerOpen, setClientPickerOpen] = useState(false);
+  const [clientSearch, setClientSearch] = useState('');
+  const [newClientOpen, setNewClientOpen] = useState(false);
+  const [ncBusiness, setNcBusiness] = useState('');
+  const [ncContact, setNcContact] = useState('');
+  const [ncMobile, setNcMobile] = useState('');
+  const [ncEmail, setNcEmail] = useState('');
+  const [ncGst, setNcGst] = useState('');
+  const [ncAddress, setNcAddress] = useState('');
+  const [savingClient, setSavingClient] = useState(false);
   const [customItemName, setCustomItemName] = useState('');
   const [customItemPrice, setCustomItemPrice] = useState('');
   const [customItemGst, setCustomItemGst] = useState('18');
@@ -61,9 +74,59 @@ export default function CreateQuotationScreen() {
 
   const { data: clientsData } = useQuery({
     queryKey: ['clients', 'picker'],
-    queryFn: () => crmApi.listClients({ pageSize: 50 }),
+    queryFn: () => crmApi.listClients({ pageSize: 60 }),
     enabled: recipientMode === 'client',
   });
+
+  const selectedClient = useMemo(
+    () => (clientsData?.items ?? []).find((c) => c.id === selectedClientId) ?? null,
+    [clientsData?.items, selectedClientId]
+  );
+
+  const filteredClients = useMemo(() => {
+    const term = clientSearch.trim().toLowerCase();
+    const list = clientsData?.items ?? [];
+    if (!term) return list;
+    return list.filter(
+      (c) =>
+        c.businessName.toLowerCase().includes(term) ||
+        c.contactPerson.toLowerCase().includes(term)
+    );
+  }, [clientsData?.items, clientSearch]);
+
+  const handleCreateInlineClient = async () => {
+    if (!ncBusiness.trim() || !ncContact.trim() || !ncMobile.trim()) {
+      setErrorMessage('Business Name, Contact Person, and Mobile are required to add a client.');
+      return;
+    }
+    setSavingClient(true);
+    setErrorMessage(null);
+    try {
+      const created = await crmApi.createClient({
+        businessName: ncBusiness.trim(),
+        contactPerson: ncContact.trim(),
+        mobileNumber: ncMobile.trim(),
+        whatsAppNumber: ncMobile.trim(),
+        email: ncEmail.trim() || null,
+        gstNumber: ncGst.trim() || null,
+        businessAddress: ncAddress.trim() || null,
+        status: 'Active',
+      });
+      await queryClient.invalidateQueries({ queryKey: ['clients'] });
+      setSelectedClientId(created.id);
+      setNewClientOpen(false);
+      setNcBusiness('');
+      setNcContact('');
+      setNcMobile('');
+      setNcEmail('');
+      setNcGst('');
+      setNcAddress('');
+    } catch (err) {
+      setErrorMessage(err instanceof ApiClientError ? err.message : 'Unable to create client.');
+    } finally {
+      setSavingClient(false);
+    }
+  };
 
   const { data: leadsData } = useQuery({
     queryKey: ['leads', 'picker'],
@@ -80,7 +143,7 @@ export default function CreateQuotationScreen() {
       const gross = item.quantity * item.unitPrice;
       const disc = gross * (item.discountPercentage / 100);
       const net = gross - disc;
-      const tax = net * (item.gstPercentage / 100);
+      const tax = gstEnabled ? net * (item.gstPercentage / 100) : 0;
       subtotal += gross;
       discountTotal += disc;
       taxTotal += tax;
@@ -89,7 +152,7 @@ export default function CreateQuotationScreen() {
     const extra = Number(customCharges) || 0;
     const grandTotal = subtotal - discountTotal + taxTotal + extra;
     return { subtotal, discountTotal, taxTotal, extra, grandTotal };
-  }, [items, customCharges]);
+  }, [items, customCharges, gstEnabled]);
 
   const addServiceItem = (service: ServiceDto, pkg?: ServicePackageDto) => {
     setItems((prev) => [
@@ -153,7 +216,10 @@ export default function CreateQuotationScreen() {
         projectTimeline,
         termsAndConditions: terms,
         saveAsDraft,
-        items,
+        items: items.map((i) => ({
+          ...i,
+          gstPercentage: gstEnabled ? i.gstPercentage : 0,
+        })),
       });
 
       await queryClient.invalidateQueries({ queryKey: ['quotations'] });
@@ -169,7 +235,7 @@ export default function CreateQuotationScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: theme.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
         contentContainerStyle={[
@@ -223,28 +289,31 @@ export default function CreateQuotationScreen() {
           </View>
 
           {recipientMode === 'client' ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerScroll}>
-              {(clientsData?.items ?? []).map((c) => {
-                const active = selectedClientId === c.id;
-                return (
-                  <Pressable
-                    key={c.id}
-                    onPress={() => setSelectedClientId(c.id)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: active ? theme.brand.primary : theme.surfaceElevated,
-                        borderColor: active ? theme.brand.primary : theme.border,
-                      },
-                    ]}
-                  >
-                    <Text style={[typography.caption, { color: active ? '#FFFFFF' : theme.textSecondary }]}>
-                      {c.businessName}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            <View style={{ gap: spacing.sm, marginTop: spacing.xs }}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={[typography.caption, { color: theme.textSecondary }]}>Selected Client</Text>
+                <Pressable
+                  onPress={() => setNewClientOpen(true)}
+                  style={[styles.inlineAddBtn, { backgroundColor: theme.brand.primarySoft }]}
+                >
+                  <Plus size={14} color={theme.brand.primary} weight="bold" />
+                  <Text style={[typography.caption, { color: theme.brand.primary }]}>New Client</Text>
+                </Pressable>
+              </View>
+              <Pressable
+                onPress={() => setClientPickerOpen(true)}
+                style={[
+                  styles.clientSelectBox,
+                  { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                ]}
+              >
+                <Text style={[typography.body, { color: selectedClient ? theme.textPrimary : theme.textMuted }]}>
+                  {selectedClient
+                    ? `${selectedClient.businessName} (${selectedClient.contactPerson})`
+                    : 'Tap to select existing client...'}
+                </Text>
+              </Pressable>
+            </View>
           ) : null}
 
           {recipientMode === 'lead' ? (
@@ -299,23 +368,22 @@ export default function CreateQuotationScreen() {
             </View>
           ) : null}
 
-          <View style={styles.twoCol}>
+          <View style={[styles.twoCol, { marginTop: spacing.md }]}>
+            <DatePickerField label="DATE" value={quotationDate} onChange={setQuotationDate} />
+            <DatePickerField label="EXPIRY DATE" value={expiryDate} onChange={setExpiryDate} />
+          </View>
+          <View style={[styles.rowBetween, { marginTop: spacing.md }]}>
             <View style={{ flex: 1 }}>
-              <Text style={[typography.micro, { color: theme.textMuted, marginBottom: 4 }]}>DATE</Text>
-              <TextInput
-                value={quotationDate}
-                onChangeText={setQuotationDate}
-                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
-              />
+              <Text style={[typography.bodyMedium, { color: theme.textPrimary }]}>Enable GST</Text>
+              <Text style={[typography.caption, { color: theme.textMuted }]}>
+                {gstEnabled ? 'GST % applies to quoted items' : 'GST disabled (0%)'}
+              </Text>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[typography.micro, { color: theme.textMuted, marginBottom: 4 }]}>EXPIRY DATE</Text>
-              <TextInput
-                value={expiryDate}
-                onChangeText={setExpiryDate}
-                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
-              />
-            </View>
+            <Switch
+              value={gstEnabled}
+              onValueChange={setGstEnabled}
+              trackColor={{ false: theme.border, true: theme.brand.primary }}
+            />
           </View>
         </GlassCard>
 
@@ -553,6 +621,109 @@ export default function CreateQuotationScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal visible={clientPickerOpen} transparent animationType="slide" onRequestClose={() => setClientPickerOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalSheet, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}>
+            <View style={styles.rowBetween}>
+              <Text style={[typography.h2, { color: theme.textPrimary }]}>Select Client</Text>
+              <Pressable onPress={() => setClientPickerOpen(false)}>
+                <X size={20} color={theme.textMuted} />
+              </Pressable>
+            </View>
+            <TextInput
+              value={clientSearch}
+              onChangeText={setClientSearch}
+              placeholder="Search business or contact name..."
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, marginTop: spacing.sm }]}
+            />
+            <ScrollView style={{ marginTop: spacing.sm }}>
+              {filteredClients.map((c) => (
+                <Pressable
+                  key={c.id}
+                  onPress={() => {
+                    setSelectedClientId(c.id);
+                    setClientPickerOpen(false);
+                  }}
+                  style={[styles.svcPickCard, { borderColor: theme.borderSubtle }]}
+                >
+                  <Text style={[typography.h3, { color: theme.textPrimary }]}>{c.businessName}</Text>
+                  <Text style={[typography.caption, { color: theme.textMuted }]}>
+                    {c.contactPerson} • {c.mobileNumber}
+                  </Text>
+                </Pressable>
+              ))}
+              {filteredClients.length === 0 ? (
+                <Text style={[typography.body, { color: theme.textMuted, paddingVertical: spacing.md }]}>
+                  No matching clients. Tap &quot;New Client&quot; to add one.
+                </Text>
+              ) : null}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={newClientOpen} transparent animationType="slide" onRequestClose={() => setNewClientOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <ScrollView style={[styles.modalSheet, { backgroundColor: theme.surfaceElevated, borderColor: theme.border, maxHeight: '85%' }]}>
+            <View style={styles.rowBetween}>
+              <Text style={[typography.h2, { color: theme.textPrimary }]}>Add Custom Client</Text>
+              <Pressable onPress={() => setNewClientOpen(false)}>
+                <X size={20} color={theme.textMuted} />
+              </Pressable>
+            </View>
+            <TextInput
+              value={ncBusiness}
+              onChangeText={setNcBusiness}
+              placeholder="Business / Client Name *"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, marginTop: spacing.sm }]}
+            />
+            <TextInput
+              value={ncContact}
+              onChangeText={setNcContact}
+              placeholder="Contact Person *"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, marginTop: spacing.xs }]}
+            />
+            <TextInput
+              value={ncMobile}
+              onChangeText={setNcMobile}
+              keyboardType="phone-pad"
+              placeholder="Mobile Number *"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, marginTop: spacing.xs }]}
+            />
+            <TextInput
+              value={ncEmail}
+              onChangeText={setNcEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              placeholder="Email (optional)"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, marginTop: spacing.xs }]}
+            />
+            <TextInput
+              value={ncGst}
+              onChangeText={setNcGst}
+              autoCapitalize="characters"
+              placeholder="GSTIN (optional)"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, marginTop: spacing.xs }]}
+            />
+            <TextInput
+              value={ncAddress}
+              onChangeText={setNcAddress}
+              placeholder="Billing Address (optional)"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, marginTop: spacing.xs, marginBottom: spacing.md }]}
+            />
+            <PrimaryButton title="Save & Select Client" loading={savingClient} onPress={handleCreateInlineClient} />
+            <View style={{ height: 24 }} />
+          </ScrollView>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -587,4 +758,7 @@ const styles = StyleSheet.create({
   modalSheet: { borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl, borderWidth: 1, padding: spacing.xl, maxHeight: '78%' },
   svcPickCard: { paddingVertical: spacing.md, borderBottomWidth: 1, gap: 6 },
   pkgPickRow: { flexDirection: 'row', justifyContent: 'space-between', padding: spacing.sm, borderRadius: radii.sm },
+  sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  inlineAddBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.full },
+  clientSelectBox: { borderWidth: 1, borderRadius: radii.md, paddingHorizontal: spacing.md, paddingVertical: spacing.md },
 });

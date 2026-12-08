@@ -18,6 +18,7 @@ import {
   CurrencyInr,
   Eye,
   FilePdf,
+  PencilSimple,
   Prohibit,
   X,
 } from 'phosphor-react-native';
@@ -45,6 +46,7 @@ export default function InvoiceDetailScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const hasPermission = useAuthStore((s) => s.hasPermission);
+  const isAdmin = useAuthStore((s) => s.isAdmin());
 
   const canIssue = hasPermission(PERMISSIONS.INVOICES_ISSUE);
   const canPay = hasPermission(PERMISSIONS.PAYMENTS_RECORD);
@@ -170,6 +172,14 @@ export default function InvoiceDetailScreen() {
           <Text style={[typography.h1, { color: theme.textPrimary, flex: 1 }]} numberOfLines={1}>
             {inv?.invoiceNumber ?? 'Invoice'}
           </Text>
+          {isAdmin && inv && inv.status !== 'Cancelled' ? (
+            <Pressable
+              onPress={() => router.push({ pathname: '/invoices/create', params: { invoiceId: inv.id } })}
+              style={[styles.iconBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            >
+              <PencilSimple size={18} color={theme.textPrimary} />
+            </Pressable>
+          ) : null}
         </View>
 
         {feedback ? (

@@ -117,6 +117,14 @@ export const crmApi = {
     return data;
   },
 
+  async updateClient(
+    clientId: string,
+    payload: Omit<CreateClientPayload, 'clientSince'>
+  ): Promise<ClientDetailDto> {
+    const { data } = await apiClient.put<ClientDetailDto>(`/clients/${clientId}`, payload);
+    return data;
+  },
+
   async addClientContact(
     clientId: string,
     payload: {

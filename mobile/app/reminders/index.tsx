@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   FlatList,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -19,6 +21,7 @@ import {
   BellRinging,
   CheckCircle,
   ClockCountdown,
+  PencilSimple,
   Plus,
   Trash,
   X,
@@ -41,6 +44,7 @@ import { GlassCard } from '../../src/components/ui/GlassCard';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { SkeletonBox } from '../../src/components/ui/SkeletonBox';
 import { StatusFeedbackBanner } from '../../src/components/ui/StatusFeedbackBanner';
+import { DatePickerField, TimePickerField } from '../../src/components/ui/DatePickerField';
 
 const REPEAT_OPTIONS: RepeatFrequencyEnum[] = ['None', 'Daily', 'Weekly', 'Monthly'];
 
@@ -55,8 +59,9 @@ export default function RemindersManagerScreen() {
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Create Reminder modal
+  // Create / Edit Reminder modal
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingReminderId, setEditingReminderId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<ReminderCategoryEnum>('Custom');
@@ -95,6 +100,23 @@ export default function RemindersManagerScreen() {
     setTimeInput(`${hh}:${min}`);
   };
 
+  const openEditModal = (item: ReminderDto) => {
+    const dt = new Date(item.remindAtUtc);
+    const yyyy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const min = String(dt.getMinutes()).padStart(2, '0');
+    setEditingReminderId(item.id);
+    setTitle(item.title);
+    setDescription(item.description ?? '');
+    setCategory((item.category as ReminderCategoryEnum) || 'Custom');
+    setRepeatFrequency((item.repeatFrequency as RepeatFrequencyEnum) || 'None');
+    setDateInput(`${yyyy}-${mm}-${dd}`);
+    setTimeInput(`${hh}:${min}`);
+    setCreateOpen(true);
+  };
+
   const handleCreate = async () => {
     if (!title.trim()) {
       setBanner({ type: 'error', message: 'Reminder title is required.' });
@@ -109,30 +131,37 @@ export default function RemindersManagerScreen() {
     setSaving(true);
     setBanner(null);
     try {
-      const created = await operationsApi.createReminder({
+      const payload = {
         title: title.trim(),
         description: description.trim() || null,
         category,
         remindAtUtc: localTrigger.toISOString(),
         repeatFrequency,
-      });
+      };
+      const saved = editingReminderId
+        ? await operationsApi.updateReminder(editingReminderId, payload)
+        : await operationsApi.createReminder(payload);
 
       await scheduleLocalAndroidNotification({
-        title: created.title,
-        body: created.description ?? `${created.category} reminder`,
+        title: saved.title,
+        body: saved.description ?? `${saved.category} reminder`,
         triggerDate: localTrigger,
         channelId: ANDROID_CHANNELS.REMINDERS,
       }).catch(() => undefined);
 
+      setEditingReminderId(null);
       setTitle('');
       setDescription('');
       setCreateOpen(false);
-      setBanner({ type: 'success', message: 'Reminder created & scheduled.' });
+      setBanner({
+        type: 'success',
+        message: editingReminderId ? 'Reminder updated.' : 'Reminder created & scheduled.',
+      });
       await invalidateReminders();
     } catch (err) {
       setBanner({
         type: 'error',
-        message: err instanceof ApiClientError ? err.message : 'Unable to create reminder.',
+        message: err instanceof ApiClientError ? err.message : 'Unable to save reminder.',
       });
     } finally {
       setSaving(false);
@@ -360,6 +389,13 @@ export default function RemindersManagerScreen() {
                   ) : null}
                   <Pressable
                     disabled={busy}
+                    onPress={() => openEditModal(item)}
+                    style={[styles.delBtn, { borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
+                  >
+                    <PencilSimple size={15} color={theme.textPrimary} />
+                  </Pressable>
+                  <Pressable
+                    disabled={busy}
                     onPress={() => handleDelete(item.id)}
                     style={[styles.delBtn, { borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
                   >
@@ -372,14 +408,20 @@ export default function RemindersManagerScreen() {
         />
       )}
 
-      <Modal visible={createOpen} transparent animationType="slide">
-        <View style={styles.modalBackdrop}>
+      <Modal visible={createOpen} transparent animationType="slide" onRequestClose={() => setCreateOpen(false)}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <ScrollView
+            keyboardShouldPersistTaps="handled"
             style={[styles.modalSheet, { backgroundColor: theme.surface, borderColor: theme.border, maxHeight: '88%' }]}
           >
             <View style={styles.rowBetween}>
-              <Text style={[typography.h2, { color: theme.textPrimary }]}>Create Reminder</Text>
-              <Pressable onPress={() => setCreateOpen(false)}>
+              <Text style={[typography.h2, { color: theme.textPrimary }]}>
+                {editingReminderId ? 'Edit Reminder' : 'Create Reminder'}
+              </Text>
+              <Pressable onPress={() => { setEditingReminderId(null); setCreateOpen(false); }}>
                 <X size={22} color={theme.textPrimary} />
               </Pressable>
             </View>
@@ -427,22 +469,8 @@ export default function RemindersManagerScreen() {
             </View>
 
             <View style={styles.actionRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={[typography.caption, { color: theme.textSecondary }]}>Date (YYYY-MM-DD)</Text>
-                <TextInput
-                  value={dateInput}
-                  onChangeText={setDateInput}
-                  style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[typography.caption, { color: theme.textSecondary }]}>Time (HH:mm)</Text>
-                <TextInput
-                  value={timeInput}
-                  onChangeText={setTimeInput}
-                  style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
-                />
-              </View>
+              <DatePickerField label="Date" value={dateInput} onChange={setDateInput} />
+              <TimePickerField label="Time" value={timeInput} onChange={setTimeInput} />
             </View>
 
             <Text style={[typography.caption, { color: theme.textSecondary, marginTop: spacing.sm }]}>
@@ -500,7 +528,7 @@ export default function RemindersManagerScreen() {
             <PrimaryButton title="Save Reminder" loading={saving} onPress={handleCreate} />
             <View style={{ height: 24 }} />
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

@@ -140,10 +140,12 @@ export default function LoginScreen() {
         setErrorMessage('Google Play Services is unavailable on this device.');
         return;
       }
+      const nativeMsg = err instanceof Error ? err.message : '';
+      const fallbackMsg = code
+        ? `Google Sign-In failed (${code})${nativeMsg ? `: ${nativeMsg}` : ''}`
+        : nativeMsg || 'Google authentication failed. Ensure Google Play Services is available.';
       setErrorMessage(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Google authentication failed. Ensure you are running an Expo dev build with Google Play Services.'
+        err instanceof ApiClientError ? err.message : fallbackMsg
       );
     } finally {
       setGoogleLoading(false);
@@ -159,7 +161,7 @@ export default function LoginScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: theme.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
         contentContainerStyle={[
@@ -193,7 +195,7 @@ export default function LoginScreen() {
           entering={reducedMotion ? undefined : FadeInUp.duration(360)}
           style={styles.hero}
         >
-          <AstroXLogo size={68} animate />
+          <AstroXLogo size={104} variant="icon" animate />
           <Text style={[typography.display, { color: theme.textPrimary, marginTop: spacing.md }]}>
             Welcome back
           </Text>

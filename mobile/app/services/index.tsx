@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, MagnifyingGlass, Package, Plus, Power } from 'phosphor-react-native';
+import { ArrowLeft, MagnifyingGlass, Package, PencilSimple, Plus, Power } from 'phosphor-react-native';
 import { useAppTheme } from '../../src/theme/ThemeProvider';
 import { radii, spacing, typography } from '../../src/theme/tokens';
 import { useAuthStore } from '../../src/store/authStore';
@@ -161,25 +161,33 @@ export default function ServicesCatalogueScreen() {
                 </View>
 
                 {canManage ? (
-                  <Pressable
-                    onPress={() => toggleMutation.mutate({ id: item.id, nextActive: !item.isActive })}
-                    style={[
-                      styles.statusBtn,
-                      {
-                        backgroundColor: item.isActive ? theme.successSoft : theme.dangerSoft,
-                      },
-                    ]}
-                  >
-                    <Power size={14} color={item.isActive ? theme.success : theme.danger} />
-                    <Text
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Pressable
+                      onPress={() => router.push({ pathname: '/services/create', params: { serviceId: item.id } })}
+                      style={[styles.statusBtn, { backgroundColor: theme.surfaceMuted }]}
+                    >
+                      <PencilSimple size={14} color={theme.textPrimary} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => toggleMutation.mutate({ id: item.id, nextActive: !item.isActive })}
                       style={[
-                        typography.micro,
-                        { color: item.isActive ? theme.success : theme.danger },
+                        styles.statusBtn,
+                        {
+                          backgroundColor: item.isActive ? theme.successSoft : theme.dangerSoft,
+                        },
                       ]}
                     >
-                      {item.isActive ? 'ACTIVE' : 'INACTIVE'}
-                    </Text>
-                  </Pressable>
+                      <Power size={14} color={item.isActive ? theme.success : theme.danger} />
+                      <Text
+                        style={[
+                          typography.micro,
+                          { color: item.isActive ? theme.success : theme.danger },
+                        ]}
+                      >
+                        {item.isActive ? 'ACTIVE' : 'INACTIVE'}
+                      </Text>
+                    </Pressable>
+                  </View>
                 ) : null}
               </View>
 

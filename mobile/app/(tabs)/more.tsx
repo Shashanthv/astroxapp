@@ -10,6 +10,7 @@ import {
   FileText,
   FolderOpen,
   GearSix,
+  Megaphone,
   Moon,
   Package,
   Receipt,
@@ -96,6 +97,14 @@ export default function MoreScreen() {
           hasPermission(PERMISSIONS.REMINDERS_MANAGE_ALL) ||
           hasPermission(PERMISSIONS.REMINDERS_MANAGE_PERSONAL),
         icon: <BellRinging size={22} color={theme.warning} weight="duotone" />,
+      },
+      {
+        key: 'influencers',
+        label: 'Influencer Hub',
+        phaseNote: 'Creators, deliverables & payouts',
+        route: '/influencers',
+        visible: true,
+        icon: <Megaphone size={22} color={theme.brand.accent} weight="duotone" />,
       },
       {
         key: 'services',

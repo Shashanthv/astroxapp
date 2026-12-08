@@ -23,6 +23,7 @@ import { ApiClientError } from '../../src/api/client';
 import { FormField } from '../../src/components/ui/FormField';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { StatusFeedbackBanner } from '../../src/components/ui/StatusFeedbackBanner';
+import { DatePickerField } from '../../src/components/ui/DatePickerField';
 
 const schema = z.object({
   fullName: z.string().trim().min(2, 'Full name is required.'),
@@ -63,6 +64,8 @@ export default function CreateEmployeeScreen() {
   const {
     control,
     handleSubmit,
+    watch,
+    setValue,
     formState: { isSubmitting },
   } = useForm<Values>({
     resolver: zodResolver(schema),
@@ -96,7 +99,7 @@ export default function CreateEmployeeScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: theme.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
         contentContainerStyle={[
@@ -149,27 +152,52 @@ export default function CreateEmployeeScreen() {
             keyboardType="phone-pad"
             leftIcon={<Phone size={18} color={theme.textMuted} />}
           />
+          <Text style={[typography.micro, { color: theme.textMuted, marginBottom: 4 }]}>
+            QUICK ROLE PRESETS
+          </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: spacing.sm }}>
+            {[
+              { des: 'Field Work', dept: 'Field Operations' },
+              { des: 'Web Developer', dept: 'Engineering' },
+              { des: 'Telecalling', dept: 'Sales' },
+              { des: 'Social Media Manager', dept: 'Social Media' },
+              { des: 'Graphic Designer', dept: 'Design' },
+              { des: 'Video Editor', dept: 'Production' },
+              { des: 'Influencer Manager', dept: 'Influencer Marketing' },
+            ].map((preset) => (
+              <Pressable
+                key={preset.des}
+                onPress={() => {
+                  setValue('designation', preset.des);
+                  setValue('department', preset.dept);
+                }}
+                style={[styles.chip, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}
+              >
+                <Text style={[typography.micro, { color: theme.textPrimary }]}>{preset.des}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
           <FormField
             control={control}
             name="designation"
             label="Designation"
-            placeholder="e.g. Performance Marketer"
+            placeholder="e.g. Web Developer"
             leftIcon={<Briefcase size={18} color={theme.textMuted} />}
           />
           <FormField
             control={control}
             name="department"
             label="Department"
-            placeholder="e.g. Paid Media"
+            placeholder="e.g. Engineering"
             leftIcon={<Buildings size={18} color={theme.textMuted} />}
           />
-          <FormField
-            control={control}
-            name="joiningDate"
-            label="Joining Date (YYYY-MM-DD)"
-            placeholder="2026-12-07"
-            leftIcon={<Calendar size={18} color={theme.textMuted} />}
-          />
+          <View style={{ marginBottom: spacing.md }}>
+            <DatePickerField
+              label="Joining Date"
+              value={watch('joiningDate')}
+              onChange={(d) => setValue('joiningDate', d)}
+            />
+          </View>
           <FormField
             control={control}
             name="initialPassword"
@@ -314,6 +342,12 @@ const styles = StyleSheet.create({
   managerChip: {
     paddingHorizontal: spacing.md,
     paddingVertical: 7,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: radii.full,
     borderWidth: 1,
   },

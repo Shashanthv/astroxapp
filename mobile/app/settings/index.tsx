@@ -5,6 +5,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -12,7 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, GearSix, Palette, ShieldCheck } from 'phosphor-react-native';
+import { ArrowLeft, GearSix, Palette, RocketLaunch, ShieldCheck } from 'phosphor-react-native';
 import { ThemePreference, useAppTheme } from '../../src/theme/ThemeProvider';
 import { radii, spacing, typography } from '../../src/theme/tokens';
 import { secureStorage } from '../../src/storage/secureStorage';
@@ -20,6 +21,7 @@ import { useAuthStore } from '../../src/store/authStore';
 import { PERMISSIONS } from '../../src/types/api';
 import { ApiClientError } from '../../src/api/client';
 import { reportsApi } from '../../src/api/reportsApi';
+import { appUpdatesApi } from '../../src/api/appUpdatesApi';
 import { GlassCard } from '../../src/components/ui/GlassCard';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { StatusFeedbackBanner } from '../../src/components/ui/StatusFeedbackBanner';
@@ -39,6 +41,14 @@ export default function AppSettingsScreen() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
 
   const canManageSettings = hasPermission(PERMISSIONS.SETTINGS_MANAGE);
+  const isAdmin = useAuthStore((s) => s.isAdmin());
+
+  const [updVersionCode, setUpdVersionCode] = useState('2');
+  const [updVersionName, setUpdVersionName] = useState('1.1.0');
+  const [updApkUrl, setUpdApkUrl] = useState('');
+  const [updNotes, setUpdNotes] = useState('');
+  const [updForce, setUpdForce] = useState(true);
+  const [publishingUpdate, setPublishingUpdate] = useState(false);
   const canViewAuditLogs = hasPermission(PERMISSIONS.ACTIVITY_LOGS_VIEW);
 
   const [companyName, setCompanyName] = useState('AstroX Digital Marketing');
@@ -139,7 +149,7 @@ export default function AppSettingsScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: theme.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View style={[styles.header, { paddingTop: Math.max(insets.top, spacing.md) + 8 }]}>
         <Pressable
@@ -331,6 +341,104 @@ export default function AppSettingsScreen() {
             </Text>
           )}
         </GlassCard>
+
+        {isAdmin ? (
+          <GlassCard style={{ marginBottom: spacing.md }}>
+            <View style={styles.brandHead}>
+              <RocketLaunch size={20} color={theme.brand.accent} weight="duotone" />
+              <Text style={[typography.h3, { color: theme.textPrimary }]}>
+                Publish App Update (OTA APK)
+              </Text>
+            </View>
+            <Text style={[typography.caption, { color: theme.textMuted, marginBottom: spacing.sm }]}>
+              Employees automatically see a compulsory update popup on app open and receive an in-app notification.
+            </Text>
+
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.caption, { color: theme.textSecondary }]}>Version Name</Text>
+                <TextInput
+                  value={updVersionName}
+                  onChangeText={setUpdVersionName}
+                  placeholder="1.1.0"
+                  placeholderTextColor={theme.textMuted}
+                  style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.caption, { color: theme.textSecondary }]}>Build Code</Text>
+                <TextInput
+                  value={updVersionCode}
+                  onChangeText={setUpdVersionCode}
+                  keyboardType="numeric"
+                  placeholder="2"
+                  placeholderTextColor={theme.textMuted}
+                  style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
+                />
+              </View>
+            </View>
+
+            <Text style={[typography.caption, { color: theme.textSecondary }]}>APK Direct Download URL *</Text>
+            <TextInput
+              value={updApkUrl}
+              onChangeText={setUpdApkUrl}
+              autoCapitalize="none"
+              placeholder="https://github.com/.../AstroX-Business-Suite.apk"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
+            />
+
+            <Text style={[typography.caption, { color: theme.textSecondary }]}>Release Notes</Text>
+            <TextInput
+              value={updNotes}
+              onChangeText={setUpdNotes}
+              multiline
+              placeholder="What's new in this version..."
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, { minHeight: 60, textAlignVertical: 'top', color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
+            />
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md }}>
+              <Text style={[typography.bodyMedium, { color: theme.textPrimary }]}>Compulsory (Force Update)</Text>
+              <Switch value={updForce} onValueChange={setUpdForce} />
+            </View>
+
+            <PrimaryButton
+              title="Publish Update & Notify Team"
+              loading={publishingUpdate}
+              onPress={async () => {
+                const code = Number(updVersionCode);
+                if (!updVersionName.trim() || !updApkUrl.trim() || Number.isNaN(code) || code < 1) {
+                  setBanner({ type: 'error', message: 'Enter valid Version Name, Build Code, and APK URL.' });
+                  return;
+                }
+                setPublishingUpdate(true);
+                setBanner(null);
+                try {
+                  const res = await appUpdatesApi.publish({
+                    versionCode: code,
+                    versionName: updVersionName.trim(),
+                    minSupportedVersionCode: updForce ? code : 1,
+                    apkDownloadUrl: updApkUrl.trim(),
+                    releaseNotes: updNotes.trim() || null,
+                    forceUpdate: updForce,
+                  });
+                  setBanner({
+                    type: 'success',
+                    message: `Update v${res.versionName} published! Notified ${res.notifiedUsers ?? 0} team members.`,
+                  });
+                } catch (err) {
+                  setBanner({
+                    type: 'error',
+                    message: err instanceof ApiClientError ? err.message : 'Unable to publish update.',
+                  });
+                } finally {
+                  setPublishingUpdate(false);
+                }
+              }}
+            />
+          </GlassCard>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

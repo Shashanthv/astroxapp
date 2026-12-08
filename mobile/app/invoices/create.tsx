@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Package, Plus, Trash, X } from 'phosphor-react-native';
 import { useAppTheme } from '../../src/theme/ThemeProvider';
@@ -24,8 +24,11 @@ import { SaveInvoiceItemPayload, ServiceDto } from '../../src/types/commercial';
 import { GlassCard } from '../../src/components/ui/GlassCard';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { StatusFeedbackBanner } from '../../src/components/ui/StatusFeedbackBanner';
+import { DatePickerField } from '../../src/components/ui/DatePickerField';
 
 export default function CreateInvoiceScreen() {
+  const { invoiceId: rawInvoiceId } = useLocalSearchParams<{ invoiceId?: string }>();
+  const editingInvoiceId = typeof rawInvoiceId === 'string' && rawInvoiceId ? rawInvoiceId : null;
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -39,6 +42,7 @@ export default function CreateInvoiceScreen() {
   const [dueDate, setDueDate] = useState(dueDefault);
   const [placeOfSupply, setPlaceOfSupply] = useState('29');
   const [isInterState, setIsInterState] = useState(false);
+  const [gstEnabled, setGstEnabled] = useState(true);
   const [paymentInstructions, setPaymentInstructions] = useState('NEFT / RTGS / UPI');
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<SaveInvoiceItemPayload[]>([]);
@@ -59,6 +63,36 @@ export default function CreateInvoiceScreen() {
   const [customGst, setCustomGst] = useState('18');
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const { data: existingInvoice } = useQuery({
+    queryKey: ['invoices', 'detail', editingInvoiceId],
+    queryFn: () => commercialApi.getInvoice(editingInvoiceId!),
+    enabled: Boolean(editingInvoiceId),
+  });
+
+  useEffect(() => {
+    if (!existingInvoice) return;
+    setClientId(existingInvoice.clientId);
+    setInvoiceDate(existingInvoice.invoiceDate);
+    setDueDate(existingInvoice.dueDate);
+    setPlaceOfSupply(existingInvoice.placeOfSupplyStateCode ?? '29');
+    setIsInterState(existingInvoice.isInterState);
+    setPaymentInstructions(existingInvoice.paymentInstructions ?? 'NEFT / RTGS / UPI');
+    setNotes(existingInvoice.notes ?? '');
+    setGstEnabled(existingInvoice.items.some((i) => i.gstPercentage > 0));
+    setItems(
+      existingInvoice.items.map((i) => ({
+        serviceId: i.serviceId,
+        itemName: i.itemName,
+        description: i.description,
+        hsnSacCode: i.hsnSacCode,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        discountAmount: i.discountAmount,
+        gstPercentage: i.gstPercentage,
+      }))
+    );
+  }, [existingInvoice]);
 
   const { data: clientsData } = useQuery({
     queryKey: ['clients', 'invoice-picker'],
@@ -127,7 +161,7 @@ export default function CreateInvoiceScreen() {
       const gross = i.quantity * i.unitPrice;
       const net = Math.max(0, gross - i.discountAmount);
       taxable += net;
-      tax += net * (i.gstPercentage / 100);
+      tax += gstEnabled ? net * (i.gstPercentage / 100) : 0;
     }
     return {
       taxable,
@@ -136,7 +170,7 @@ export default function CreateInvoiceScreen() {
       igst: isInterState ? tax : 0,
       total: taxable + tax,
     };
-  }, [items, isInterState]);
+  }, [items, isInterState, gstEnabled]);
 
   const addServiceItem = (svc: ServiceDto) => {
     setItems((prev) => [
@@ -186,7 +220,7 @@ export default function CreateInvoiceScreen() {
 
     setBusy(true);
     try {
-      const created = await commercialApi.createInvoiceDraft({
+      const payload = {
         invoiceDate,
         dueDate,
         clientId,
@@ -194,13 +228,19 @@ export default function CreateInvoiceScreen() {
         isInterStateOverride: isInterState,
         paymentInstructions,
         notes: notes.trim() || null,
-        items,
-      });
+        items: items.map((i) => ({
+          ...i,
+          gstPercentage: gstEnabled ? i.gstPercentage : 0,
+        })),
+      };
+      const saved = editingInvoiceId
+        ? await commercialApi.updateInvoiceDraft(editingInvoiceId, payload)
+        : await commercialApi.createInvoiceDraft(payload);
       await queryClient.invalidateQueries({ queryKey: ['invoices'] });
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      router.replace(`/invoices/${created.id}`);
+      router.replace(`/invoices/${saved.id}`);
     } catch (err) {
-      setErrorMessage(err instanceof ApiClientError ? err.message : 'Unable to create invoice.');
+      setErrorMessage(err instanceof ApiClientError ? err.message : 'Unable to save invoice.');
     } finally {
       setBusy(false);
     }
@@ -209,7 +249,7 @@ export default function CreateInvoiceScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: theme.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
         contentContainerStyle={[
@@ -261,25 +301,11 @@ export default function CreateInvoiceScreen() {
           </Pressable>
 
           <View style={styles.twoCol}>
-            <View style={{ flex: 1 }}>
-              <Text style={[typography.micro, { color: theme.textMuted }]}>INVOICE DATE</Text>
-              <TextInput
-                value={invoiceDate}
-                onChangeText={setInvoiceDate}
-                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[typography.micro, { color: theme.textMuted }]}>DUE DATE</Text>
-              <TextInput
-                value={dueDate}
-                onChangeText={setDueDate}
-                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
-              />
-            </View>
+            <DatePickerField label="INVOICE DATE" value={invoiceDate} onChange={setInvoiceDate} />
+            <DatePickerField label="DUE DATE" value={dueDate} onChange={setDueDate} />
           </View>
 
-          <View style={[styles.twoCol, { alignItems: 'center' }]}>
+          <View style={[styles.twoCol, { alignItems: 'center', marginTop: spacing.md }]}>
             <View style={{ flex: 1 }}>
               <Text style={[typography.micro, { color: theme.textMuted }]}>STATE CODE</Text>
               <TextInput
@@ -290,13 +316,23 @@ export default function CreateInvoiceScreen() {
               />
             </View>
             <View style={styles.switchBox}>
-              <Text style={[typography.caption, { color: theme.textPrimary }]}>Inter-State (IGST)</Text>
+              <Text style={[typography.caption, { color: theme.textPrimary }]}>Enable GST</Text>
               <Switch
-                value={isInterState}
-                onValueChange={setIsInterState}
+                value={gstEnabled}
+                onValueChange={setGstEnabled}
                 trackColor={{ false: theme.border, true: theme.brand.primary }}
               />
             </View>
+            {gstEnabled ? (
+              <View style={styles.switchBox}>
+                <Text style={[typography.caption, { color: theme.textPrimary }]}>Inter-State</Text>
+                <Switch
+                  value={isInterState}
+                  onValueChange={setIsInterState}
+                  trackColor={{ false: theme.border, true: theme.brand.primary }}
+                />
+              </View>
+            ) : null}
           </View>
         </GlassCard>
 

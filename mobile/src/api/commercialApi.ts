@@ -24,6 +24,11 @@ export const commercialApi = {
     return data;
   },
 
+  async getService(serviceId: string): Promise<ServiceDto> {
+    const { data } = await apiClient.get<ServiceDto>(`/services/${serviceId}`);
+    return data;
+  },
+
   async createService(payload: SaveServicePayload): Promise<ServiceDto> {
     const { data } = await apiClient.post<ServiceDto>('/services', payload);
     return data;
@@ -105,6 +110,11 @@ export const commercialApi = {
 
   async createInvoiceDraft(payload: SaveInvoicePayload): Promise<InvoiceDetailDto> {
     const { data } = await apiClient.post<InvoiceDetailDto>('/invoices', payload);
+    return data;
+  },
+
+  async updateInvoiceDraft(invoiceId: string, payload: SaveInvoicePayload): Promise<InvoiceDetailDto> {
+    const { data } = await apiClient.put<InvoiceDetailDto>(`/invoices/${invoiceId}`, payload);
     return data;
   },
 

@@ -38,6 +38,8 @@ import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { RevenueBarChart } from '../../src/components/charts/RevenueBarChart';
 import { PipelineFunnelChart } from '../../src/components/charts/PipelineFunnelChart';
 import { DonutBreakdownChart, DonutSlice } from '../../src/components/charts/DonutBreakdownChart';
+import { DatePickerField } from '../../src/components/ui/DatePickerField';
+import { RoleDashboardSection } from '../../src/components/dashboard/RoleDashboardSection';
 
 const DATE_PRESETS: { key: DashboardDatePreset; label: string }[] = [
   { key: 'Today', label: 'Today' },
@@ -236,31 +238,11 @@ export default function HomeDashboardScreen() {
       {preset === 'Custom' ? (
         <GlassCard style={{ marginBottom: spacing.md }}>
           <Text style={[typography.caption, { color: theme.textSecondary, marginBottom: spacing.sm }]}>
-            Custom Date Range (YYYY-MM-DD)
+            Custom Date Range
           </Text>
           <View style={styles.customDateRow}>
-            <TextInput
-              value={fromInput}
-              onChangeText={setFromInput}
-              placeholder="From (2026-12-01)"
-              placeholderTextColor={theme.textMuted}
-              style={[
-                styles.dateInput,
-                typography.body,
-                { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated },
-              ]}
-            />
-            <TextInput
-              value={toInput}
-              onChangeText={setToInput}
-              placeholder="To (2026-12-07)"
-              placeholderTextColor={theme.textMuted}
-              style={[
-                styles.dateInput,
-                typography.body,
-                { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated },
-              ]}
-            />
+            <DatePickerField label="From" value={fromInput} onChange={setFromInput} placeholder="From date" allowClear />
+            <DatePickerField label="To" value={toInput} onChange={setToInput} placeholder="To date" allowClear />
           </View>
           <PrimaryButton
             title="Apply Range"
@@ -274,6 +256,8 @@ export default function HomeDashboardScreen() {
           />
         </GlassCard>
       ) : null}
+
+      <RoleDashboardSection user={user} isAdmin={isAdmin} summary={data} />
 
       {error ? (
         <View style={{ marginBottom: spacing.md, gap: spacing.sm }}>

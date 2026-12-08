@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,6 +19,7 @@ import {
   ChatCircleText,
   EnvelopeSimple,
   NotePencil,
+  PencilSimple,
   Phone,
   Plus,
   X,
@@ -24,6 +27,7 @@ import {
 import { useAppTheme } from '../../src/theme/ThemeProvider';
 import { radii, spacing, typography } from '../../src/theme/tokens';
 import { crmApi } from '../../src/api/crmApi';
+import { ClientStatusType } from '../../src/types/crm';
 import { ApiClientError } from '../../src/api/client';
 import { dialPhoneNumber, openEmailComposer, openWhatsAppChat } from '../../src/utils/linkingActions';
 import { GlassCard } from '../../src/components/ui/GlassCard';
@@ -50,6 +54,18 @@ export default function ClientDetailScreen() {
   const [cPhone, setCPhone] = useState('');
   const [cEmail, setCEmail] = useState('');
   const [cRole, setCRole] = useState('');
+  const [editModal, setEditModal] = useState(false);
+  const [eBusiness, setEBusiness] = useState('');
+  const [eContact, setEContact] = useState('');
+  const [eMobile, setEMobile] = useState('');
+  const [eWhatsapp, setEWhatsapp] = useState('');
+  const [eEmail, setEEmail] = useState('');
+  const [eWebsite, setEWebsite] = useState('');
+  const [eAddress, setEAddress] = useState('');
+  const [eGst, setEGst] = useState('');
+  const [eIndustry, setEIndustry] = useState('');
+  const [eNotes, setENotes] = useState('');
+  const [eStatus, setEStatus] = useState<ClientStatusType>('Active');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ variant: 'success' | 'error'; msg: string } | null>(null);
 
@@ -135,6 +151,27 @@ export default function ClientDetailScreen() {
           <Text style={[typography.h1, { color: theme.textPrimary, flex: 1 }]} numberOfLines={1}>
             {client?.businessName ?? 'Client Profile'}
           </Text>
+          {client ? (
+            <Pressable
+              onPress={() => {
+                setEBusiness(client.businessName);
+                setEContact(client.contactPerson);
+                setEMobile(client.mobileNumber);
+                setEWhatsapp(client.whatsAppNumber ?? '');
+                setEEmail(client.email ?? '');
+                setEWebsite(client.website ?? '');
+                setEAddress(client.businessAddress ?? '');
+                setEGst(client.gstNumber ?? '');
+                setEIndustry(client.industry ?? '');
+                setENotes(client.notes ?? '');
+                setEStatus((client.status as ClientStatusType) || 'Active');
+                setEditModal(true);
+              }}
+              style={[styles.iconBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            >
+              <PencilSimple size={18} color={theme.textPrimary} />
+            </Pressable>
+          ) : null}
         </View>
 
         {feedback ? (
@@ -445,6 +482,157 @@ export default function ClientDetailScreen() {
             <PrimaryButton title="Save Contact" onPress={handleAddContact} loading={busy} />
           </View>
         </View>
+      </Modal>
+
+      {/* Edit Client Modal */}
+      <Modal visible={editModal} transparent animationType="slide" onRequestClose={() => setEditModal(false)}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={[styles.modalCard, { backgroundColor: theme.surfaceElevated, borderColor: theme.border, maxHeight: '88%' }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[typography.h2, { color: theme.textPrimary }]}>Edit Client</Text>
+              <Pressable onPress={() => setEditModal(false)}>
+                <X size={20} color={theme.textMuted} />
+              </Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <TextInput
+                value={eBusiness}
+                onChangeText={setEBusiness}
+                placeholder="Business Name *"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surface }]}
+              />
+              <TextInput
+                value={eContact}
+                onChangeText={setEContact}
+                placeholder="Primary Contact *"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surface }]}
+              />
+              <TextInput
+                value={eMobile}
+                onChangeText={setEMobile}
+                placeholder="Mobile Number *"
+                placeholderTextColor={theme.textMuted}
+                keyboardType="phone-pad"
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surface }]}
+              />
+              <TextInput
+                value={eWhatsapp}
+                onChangeText={setEWhatsapp}
+                placeholder="WhatsApp Number"
+                placeholderTextColor={theme.textMuted}
+                keyboardType="phone-pad"
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surface }]}
+              />
+              <TextInput
+                value={eEmail}
+                onChangeText={setEEmail}
+                placeholder="Email"
+                placeholderTextColor={theme.textMuted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surface }]}
+              />
+              <TextInput
+                value={eGst}
+                onChangeText={setEGst}
+                placeholder="GST Number"
+                placeholderTextColor={theme.textMuted}
+                autoCapitalize="characters"
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surface }]}
+              />
+              <TextInput
+                value={eIndustry}
+                onChangeText={setEIndustry}
+                placeholder="Industry"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surface }]}
+              />
+              <TextInput
+                value={eWebsite}
+                onChangeText={setEWebsite}
+                placeholder="Website"
+                placeholderTextColor={theme.textMuted}
+                autoCapitalize="none"
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surface }]}
+              />
+              <TextInput
+                value={eAddress}
+                onChangeText={setEAddress}
+                placeholder="Business Address"
+                placeholderTextColor={theme.textMuted}
+                multiline
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surface }]}
+              />
+              <TextInput
+                value={eNotes}
+                onChangeText={setENotes}
+                placeholder="Notes"
+                placeholderTextColor={theme.textMuted}
+                multiline
+                style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surface }]}
+              />
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: spacing.md }}>
+                {(['Active', 'OnHold', 'Inactive'] as const).map((st) => {
+                  const active = eStatus === st;
+                  return (
+                    <Pressable
+                      key={st}
+                      onPress={() => setEStatus(st)}
+                      style={[
+                        styles.tabChip,
+                        {
+                          backgroundColor: active ? theme.brand.primary : theme.surface,
+                          borderColor: active ? theme.brand.primary : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[typography.caption, { color: active ? '#FFFFFF' : theme.textSecondary }]}>{st}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <PrimaryButton
+                title="Save Changes"
+                loading={busy}
+                onPress={async () => {
+                  if (!eBusiness.trim() || !eContact.trim() || eMobile.trim().length < 7) {
+                    setFeedback({ variant: 'error', msg: 'Business name, contact person, and valid mobile (7+ digits) are required.' });
+                    return;
+                  }
+                  setBusy(true);
+                  try {
+                    await crmApi.updateClient(clientId, {
+                      businessName: eBusiness.trim(),
+                      contactPerson: eContact.trim(),
+                      mobileNumber: eMobile.trim(),
+                      whatsAppNumber: eWhatsapp.trim() || null,
+                      email: eEmail.trim() || null,
+                      website: eWebsite.trim() || null,
+                      businessAddress: eAddress.trim() || null,
+                      gstNumber: eGst.trim() || null,
+                      industry: eIndustry.trim() || null,
+                      assignedAccountManagerId: client?.assignedAccountManagerId ?? null,
+                      status: eStatus,
+                      notes: eNotes.trim() || null,
+                    });
+                    setEditModal(false);
+                    await queryClient.invalidateQueries({ queryKey: ['clients'] });
+                    setFeedback({ variant: 'success', msg: 'Client details updated.' });
+                  } catch (err) {
+                    setFeedback({ variant: 'error', msg: err instanceof ApiClientError ? err.message : 'Unable to update client.' });
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

@@ -100,6 +100,11 @@ export const operationsApi = {
     return data;
   },
 
+  async updateReminder(reminderId: string, payload: SaveReminderPayload): Promise<ReminderDto> {
+    const { data } = await apiClient.put<ReminderDto>(`/reminders/${reminderId}`, payload);
+    return data;
+  },
+
   async completeReminder(reminderId: string): Promise<ReminderDto> {
     const { data } = await apiClient.post<ReminderDto>(`/reminders/${reminderId}/complete`);
     return data;

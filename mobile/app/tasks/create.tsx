@@ -28,6 +28,7 @@ import {
 import { GlassCard } from '../../src/components/ui/GlassCard';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { StatusFeedbackBanner } from '../../src/components/ui/StatusFeedbackBanner';
+import { DatePickerField } from '../../src/components/ui/DatePickerField';
 
 export default function CreateTaskScreen() {
   const { theme } = useAppTheme();
@@ -118,7 +119,7 @@ export default function CreateTaskScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: theme.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View style={[styles.header, { paddingTop: Math.max(insets.top, spacing.md) + 8 }]}>
         <Pressable
@@ -207,16 +208,15 @@ export default function CreateTaskScreen() {
             </Text>
           </Pressable>
 
-          <Text style={[typography.caption, { color: theme.textSecondary, marginTop: spacing.md }]}>
-            Due Date (YYYY-MM-DD, optional)
-          </Text>
-          <TextInput
-            value={dueDateInput}
-            onChangeText={setDueDateInput}
-            placeholder="2026-12-15"
-            placeholderTextColor={theme.textMuted}
-            style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
-          />
+          <View style={{ marginTop: spacing.md }}>
+            <DatePickerField
+              label="Due Date (Optional)"
+              value={dueDateInput}
+              onChange={setDueDateInput}
+              placeholder="Select due date..."
+              allowClear
+            />
+          </View>
 
           <Text style={[typography.caption, { color: theme.textSecondary, marginTop: spacing.md }]}>
             Link Client or Lead (Optional)

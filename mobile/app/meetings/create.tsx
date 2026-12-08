@@ -27,6 +27,7 @@ import {
 import { GlassCard } from '../../src/components/ui/GlassCard';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { StatusFeedbackBanner } from '../../src/components/ui/StatusFeedbackBanner';
+import { DatePickerField, TimePickerField } from '../../src/components/ui/DatePickerField';
 
 const REMINDER_OFFSETS = [15, 30, 60, 1440];
 
@@ -125,7 +126,7 @@ export default function ScheduleMeetingScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: theme.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View style={[styles.header, { paddingTop: Math.max(insets.top, spacing.md) + 8 }]}>
         <Pressable
@@ -224,36 +225,15 @@ export default function ScheduleMeetingScreen() {
         </GlassCard>
 
         <GlassCard style={{ marginBottom: spacing.md }}>
-          <Text style={[typography.caption, { color: theme.textSecondary }]}>Date (YYYY-MM-DD) *</Text>
-          <TextInput
+          <DatePickerField
+            label="Date *"
             value={meetingDate}
-            onChangeText={setMeetingDate}
-            placeholder="2026-12-08"
-            placeholderTextColor={theme.textMuted}
-            style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
+            onChange={setMeetingDate}
           />
 
-          <View style={styles.timeRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={[typography.caption, { color: theme.textSecondary }]}>Start (HH:mm)</Text>
-              <TextInput
-                value={startTime}
-                onChangeText={setStartTime}
-                placeholder="11:00"
-                placeholderTextColor={theme.textMuted}
-                style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[typography.caption, { color: theme.textSecondary }]}>End (HH:mm)</Text>
-              <TextInput
-                value={endTime}
-                onChangeText={setEndTime}
-                placeholder="12:00"
-                placeholderTextColor={theme.textMuted}
-                style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceMuted }]}
-              />
-            </View>
+          <View style={[styles.timeRow, { marginTop: spacing.md }]}>
+            <TimePickerField label="Start Time" value={startTime} onChange={setStartTime} />
+            <TimePickerField label="End Time" value={endTime} onChange={setEndTime} />
           </View>
 
           <Text style={[typography.caption, { color: theme.textSecondary, marginTop: spacing.md }]}>
