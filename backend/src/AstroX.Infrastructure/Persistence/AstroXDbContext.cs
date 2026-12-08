@@ -52,6 +52,8 @@ public sealed class AstroXDbContext(
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
     public DbSet<CompanySetting> CompanySettings => Set<CompanySetting>();
     public DbSet<TaxSetting> TaxSettings => Set<TaxSetting>();
+    public DbSet<Influencer> Influencers => Set<Influencer>();
+    public DbSet<InfluencerTask> InfluencerTasks => Set<InfluencerTask>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

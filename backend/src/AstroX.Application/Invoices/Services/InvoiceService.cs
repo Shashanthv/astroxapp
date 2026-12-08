@@ -160,12 +160,16 @@ public sealed class InvoiceService(
         SaveInvoiceRequest request,
         CancellationToken cancellationToken)
     {
+        if (!currentUserService.Roles.Contains("Admin", StringComparer.OrdinalIgnoreCase))
+            return Result<InvoiceDetailDto>.Failure("invoices.admin_only", "Only administrators can edit invoices.", 403);
+
         var auth = await AuthorizeReadAsync(invoiceId, cancellationToken);
         if (!auth.IsSuccess)
             return Result<InvoiceDetailDto>.Failure(auth.Error!);
 
         var invoice = auth.Value!;
-        invoice.EnsureDraftForEdit();
+        if (invoice.Status == Domain.Enums.InvoiceStatus.Cancelled)
+            return Result<InvoiceDetailDto>.Failure("invoices.cancelled", "Cancelled invoices cannot be edited.", 400);
 
         var client = await repository.GetClientAsync(request.ClientId, cancellationToken);
         if (client is null)
