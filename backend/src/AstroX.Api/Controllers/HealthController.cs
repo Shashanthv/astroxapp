@@ -12,6 +12,7 @@ public sealed class HealthController(
     IConnectionMultiplexer redis) : ApiControllerBase
 {
     [HttpGet]
+    [HttpHead]
     public async Task<IActionResult> Check(CancellationToken cancellationToken)
     {
         var pgHealthy = await db.Database.CanConnectAsync(cancellationToken);
