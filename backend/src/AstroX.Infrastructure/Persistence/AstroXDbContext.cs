@@ -54,6 +54,7 @@ public sealed class AstroXDbContext(
     public DbSet<TaxSetting> TaxSettings => Set<TaxSetting>();
     public DbSet<Influencer> Influencers => Set<Influencer>();
     public DbSet<InfluencerTask> InfluencerTasks => Set<InfluencerTask>();
+    public DbSet<AppRelease> AppReleases => Set<AppRelease>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
