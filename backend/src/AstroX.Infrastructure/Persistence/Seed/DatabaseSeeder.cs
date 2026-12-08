@@ -23,6 +23,7 @@ public sealed class DatabaseSeeder(
         await SeedLeadSourcesAsync(cancellationToken);
         await SeedDefaultsAsync(cancellationToken);
         await SeedBootstrapAdminIfConfiguredAsync(cancellationToken);
+        await AstroXServiceCatalogueSeeder.SeedAsync(db, logger, cancellationToken);
     }
 
     private async Task SeedPermissionsAndRolesAsync(CancellationToken cancellationToken)
