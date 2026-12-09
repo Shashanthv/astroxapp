@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   Modal,
   Pressable,
   RefreshControl,
@@ -20,6 +21,7 @@ import {
   FilePdf,
   PencilSimple,
   Prohibit,
+  Trash,
   X,
 } from 'phosphor-react-native';
 import { useAppTheme } from '../../src/theme/ThemeProvider';
@@ -178,6 +180,28 @@ export default function InvoiceDetailScreen() {
               style={[styles.iconBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}
             >
               <PencilSimple size={18} color={theme.textPrimary} />
+            </Pressable>
+          ) : null}
+          {isAdmin && inv ? (
+            <Pressable
+              onPress={() => {
+                Alert.alert('Delete Invoice', `Delete ${inv.invoiceNumber}? This cannot be undone.`, [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                      await commercialApi.deleteInvoice(inv.id);
+                      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+                      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+                      router.back();
+                    },
+                  },
+                ]);
+              }}
+              style={[styles.iconBtn, { backgroundColor: theme.dangerSoft, borderColor: theme.danger }]}
+            >
+              <Trash size={18} color={theme.danger} />
             </Pressable>
           ) : null}
         </View>

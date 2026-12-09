@@ -150,4 +150,16 @@ export const commercialApi = {
     const { data } = await apiClient.post<InvoiceDetailDto>(`/invoices/${invoiceId}/supersede`, { reason });
     return data;
   },
+
+  async deleteInvoice(invoiceId: string): Promise<void> {
+    await apiClient.delete(`/invoices/${invoiceId}`);
+  },
+
+  async deleteService(serviceId: string): Promise<void> {
+    await apiClient.delete(`/services/${serviceId}`);
+  },
+
+  async deleteAllServices(): Promise<void> {
+    await apiClient.delete('/services/all');
+  },
 };

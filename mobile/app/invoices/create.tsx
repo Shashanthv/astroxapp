@@ -25,6 +25,7 @@ import { GlassCard } from '../../src/components/ui/GlassCard';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { StatusFeedbackBanner } from '../../src/components/ui/StatusFeedbackBanner';
 import { DatePickerField } from '../../src/components/ui/DatePickerField';
+import { secureStorage } from '../../src/storage/secureStorage';
 
 export default function CreateInvoiceScreen() {
   const { invoiceId: rawInvoiceId } = useLocalSearchParams<{ invoiceId?: string }>();
@@ -61,7 +62,13 @@ export default function CreateInvoiceScreen() {
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
   const [customGst, setCustomGst] = useState('18');
+  const [panoCount, setPanoCount] = useState('10');
+  const [panoRate, setPanoRate] = useState('500');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    secureStorage.getPanoRate().then((r) => setPanoRate(String(r))).catch(() => undefined);
+  }, []);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const { data: existingInvoice } = useQuery({
@@ -365,6 +372,67 @@ export default function CreateInvoiceScreen() {
               </Text>
             </View>
           ))}
+
+          {/* Street View Auto Pano Calculator */}
+          <View style={[styles.customBox, { borderTopColor: theme.border }]}>
+            <Text style={[typography.caption, { color: theme.brand.accent }]}>
+              360° Google Street View Pano Calculator
+            </Text>
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.micro, { color: theme.textMuted }]}>PANO COUNT</Text>
+                <TextInput
+                  value={panoCount}
+                  onChangeText={setPanoCount}
+                  keyboardType="numeric"
+                  placeholder="10"
+                  placeholderTextColor={theme.textMuted}
+                  style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.micro, { color: theme.textMuted }]}>RATE / PANO (₹)</Text>
+                <TextInput
+                  value={panoRate}
+                  onChangeText={(v) => {
+                    setPanoRate(v);
+                    const n = Number(v);
+                    if (!Number.isNaN(n) && n > 0) void secureStorage.savePanoRate(n);
+                  }}
+                  keyboardType="numeric"
+                  placeholder="500"
+                  placeholderTextColor={theme.textMuted}
+                  style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+                />
+              </View>
+            </View>
+            <Pressable
+              onPress={() => {
+                const cnt = Math.max(1, Number(panoCount) || 0);
+                const rt = Math.max(0, Number(panoRate) || 0);
+                if (cnt <= 0 || rt <= 0) return;
+                void secureStorage.savePanoRate(rt);
+                setItems((prev) => [
+                  ...prev,
+                  {
+                    itemName: `Google Street View 360° Virtual Tour (${cnt} Panos)`,
+                    description: `${cnt} 360° panoramic viewpoints @ ₹${rt}/pano`,
+                    hsnSacCode: '998361',
+                    quantity: cnt,
+                    unitPrice: rt,
+                    discountAmount: 0,
+                    gstPercentage: gstEnabled ? 18 : 0,
+                  },
+                ]);
+              }}
+              style={[styles.addCustomBtn, { backgroundColor: theme.brand.primarySoft }]}
+            >
+              <Plus size={15} color={theme.brand.primary} weight="bold" />
+              <Text style={[typography.caption, { color: theme.brand.primary }]}>
+                Add Street View (₹{Math.round((Number(panoCount) || 0) * (Number(panoRate) || 0)).toLocaleString('en-IN')})
+              </Text>
+            </Pressable>
+          </View>
 
           <View style={[styles.customBox, { borderTopColor: theme.border }]}>
             <TextInput

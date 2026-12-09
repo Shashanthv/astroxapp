@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -25,6 +25,7 @@ import { GlassCard } from '../../src/components/ui/GlassCard';
 import { PrimaryButton } from '../../src/components/ui/PrimaryButton';
 import { StatusFeedbackBanner } from '../../src/components/ui/StatusFeedbackBanner';
 import { DatePickerField } from '../../src/components/ui/DatePickerField';
+import { secureStorage } from '../../src/storage/secureStorage';
 
 export default function CreateQuotationScreen() {
   const { theme } = useAppTheme();
@@ -64,7 +65,14 @@ export default function CreateQuotationScreen() {
   const [customItemName, setCustomItemName] = useState('');
   const [customItemPrice, setCustomItemPrice] = useState('');
   const [customItemGst, setCustomItemGst] = useState('18');
+  const [panoCount, setPanoCount] = useState('10');
+  const [panoRate, setPanoRate] = useState('500');
+  const [overallDiscPct, setOverallDiscPct] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    secureStorage.getPanoRate().then((r) => setPanoRate(String(r))).catch(() => undefined);
+  }, []);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const { data: services } = useQuery({
@@ -452,8 +460,85 @@ export default function CreateQuotationScreen() {
                   />
                 </View>
               </View>
+
+              <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+                {[
+                  { label: '-₹500', fn: () => Math.max(0, item.unitPrice - 500) },
+                  { label: '+₹500', fn: () => item.unitPrice + 500 },
+                  { label: '-10%', fn: () => Math.max(0, Math.round(item.unitPrice * 0.9)) },
+                  { label: '+10%', fn: () => Math.round(item.unitPrice * 1.1) },
+                ].map((adj) => (
+                  <Pressable
+                    key={adj.label}
+                    onPress={() => updateItemField(idx, { unitPrice: adj.fn() })}
+                    style={[styles.chip, { paddingHorizontal: 8, paddingVertical: 4, backgroundColor: theme.surface, borderColor: theme.border }]}
+                  >
+                    <Text style={[typography.micro, { color: theme.textPrimary }]}>{adj.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
           ))}
+
+          {/* Google Street View Auto Pano Calculator */}
+          <View style={[styles.customBuilder, { borderColor: theme.border }]}>
+            <Text style={[typography.caption, { color: theme.brand.accent }]}>
+              360° Google Street View Pano Calculator
+            </Text>
+            <View style={styles.twoCol}>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.micro, { color: theme.textMuted }]}>PANO COUNT</Text>
+                <TextInput
+                  value={panoCount}
+                  onChangeText={setPanoCount}
+                  keyboardType="numeric"
+                  placeholder="10"
+                  placeholderTextColor={theme.textMuted}
+                  style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.micro, { color: theme.textMuted }]}>RATE / PANO (₹)</Text>
+                <TextInput
+                  value={panoRate}
+                  onChangeText={(v) => {
+                    setPanoRate(v);
+                    const n = Number(v);
+                    if (!Number.isNaN(n) && n > 0) void secureStorage.savePanoRate(n);
+                  }}
+                  keyboardType="numeric"
+                  placeholder="500"
+                  placeholderTextColor={theme.textMuted}
+                  style={[styles.input, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+                />
+              </View>
+            </View>
+            <Pressable
+              onPress={() => {
+                const cnt = Math.max(1, Number(panoCount) || 0);
+                const rt = Math.max(0, Number(panoRate) || 0);
+                if (cnt <= 0 || rt <= 0) return;
+                void secureStorage.savePanoRate(rt);
+                setItems((prev) => [
+                  ...prev,
+                  {
+                    itemName: `Google Street View 360° Virtual Tour (${cnt} Panos)`,
+                    description: `${cnt} 360° panoramic viewpoints @ ₹${rt}/pano`,
+                    quantity: cnt,
+                    unitPrice: rt,
+                    discountPercentage: 0,
+                    gstPercentage: gstEnabled ? 18 : 0,
+                  },
+                ]);
+              }}
+              style={[styles.addCustomBtn, { backgroundColor: theme.brand.primarySoft }]}
+            >
+              <Plus size={15} color={theme.brand.primary} weight="bold" />
+              <Text style={[typography.caption, { color: theme.brand.primary }]}>
+                Add Street View (₹{Math.round((Number(panoCount) || 0) * (Number(panoRate) || 0)).toLocaleString('en-IN')})
+              </Text>
+            </Pressable>
+          </View>
 
           {/* Add Custom Item */}
           <View style={[styles.customBuilder, { borderColor: theme.border }]}>
@@ -512,6 +597,28 @@ export default function CreateQuotationScreen() {
             <Text style={[typography.bodyMedium, { color: theme.textPrimary }]}>
               ₹{Math.round(totals.taxTotal).toLocaleString('en-IN')}
             </Text>
+          </View>
+          <View style={[styles.summaryRow, { marginTop: 4 }]}>
+            <Text style={[typography.body, { color: theme.textSecondary }]}>Overall Discount %</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TextInput
+                value={overallDiscPct}
+                onChangeText={setOverallDiscPct}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.miniInput, { width: 64, textAlign: 'right' }, typography.body, { color: theme.textPrimary, borderColor: theme.border }]}
+              />
+              <Pressable
+                onPress={() => {
+                  const pct = Math.min(100, Math.max(0, Number(overallDiscPct) || 0));
+                  setItems((prev) => prev.map((it) => ({ ...it, discountPercentage: pct })));
+                }}
+                style={[styles.chip, { paddingHorizontal: 10, paddingVertical: 5, backgroundColor: theme.brand.primarySoft, borderColor: theme.brand.primary }]}
+              >
+                <Text style={[typography.micro, { color: theme.brand.primary }]}>Apply</Text>
+              </Pressable>
+            </View>
           </View>
           <View style={[styles.summaryRow, { marginTop: 4 }]}>
             <Text style={[typography.body, { color: theme.textSecondary }]}>Custom Charges (₹)</Text>

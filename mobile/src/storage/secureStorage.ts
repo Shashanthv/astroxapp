@@ -52,4 +52,16 @@ export const secureStorage = {
   async saveThemePreference(pref: string): Promise<void> {
     await SecureStore.setItemAsync(THEME_PREF_KEY, pref);
   },
+
+  async getPanoRate(): Promise<number> {
+    const raw = await SecureStore.getItemAsync('astrox_streetview_pano_rate');
+    const parsed = raw ? Number(raw) : NaN;
+    return !Number.isNaN(parsed) && parsed > 0 ? parsed : 500;
+  },
+
+  async savePanoRate(rate: number): Promise<void> {
+    if (rate > 0) {
+      await SecureStore.setItemAsync('astrox_streetview_pano_rate', String(rate));
+    }
+  },
 };

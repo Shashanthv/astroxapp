@@ -285,7 +285,8 @@ public sealed class QuotationService(
             return Result.Failure(auth.Error!);
 
         var quotation = auth.Value!;
-        if (quotation.Status != QuotationStatus.Draft)
+        var isAdmin = currentUserService.Roles.Contains("Admin", StringComparer.OrdinalIgnoreCase);
+        if (!isAdmin && quotation.Status != QuotationStatus.Draft)
             return Result.Failure("quotations.delete_draft_only", "Only Draft quotations can be deleted.", 400);
 
         quotation.SoftDelete(currentUserService.UserId);

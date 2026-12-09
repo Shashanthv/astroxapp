@@ -1,17 +1,23 @@
 using AstroX.Api.Security;
 using AstroX.Application.Common;
+using AstroX.Application.Common.Interfaces;
 using AstroX.Application.Invoices.Contracts;
 using AstroX.Domain.Enums;
 using AstroX.Domain.Security;
+using AstroX.Infrastructure.Persistence;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace AstroX.Api.Controllers;
 
 [Route("api/v1/invoices")]
 [Authorize]
-public sealed class InvoicesController(IInvoiceService invoiceService) : ApiControllerBase
+public sealed class InvoicesController(
+    IInvoiceService invoiceService,
+    AstroXDbContext db,
+    ICurrentUserService currentUserService) : ApiControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(PagedResult<InvoiceSummaryDto>), StatusCodes.Status200OK)]
@@ -116,6 +122,24 @@ public sealed class InvoicesController(IInvoiceService invoiceService) : ApiCont
         if (!result.IsSuccess) return ToActionResult(result);
 
         return CreatedAtAction(nameof(GetById), new { invoiceId = result.Value!.Id }, result.Value);
+    }
+
+    [HttpDelete("{invoiceId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Delete(Guid invoiceId, CancellationToken cancellationToken)
+    {
+        if (!currentUserService.Roles.Contains("Admin", StringComparer.OrdinalIgnoreCase))
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails { Title = "Forbidden", Detail = "Only administrators can delete invoices." });
+
+        var invoice = await db.Invoices.FirstOrDefaultAsync(x => x.Id == invoiceId, cancellationToken);
+        if (invoice is null) return NotFound();
+
+        await db.Payments.Where(p => p.InvoiceId == invoiceId).ExecuteDeleteAsync(cancellationToken);
+        await db.InvoiceItems.Where(i => i.InvoiceId == invoiceId).ExecuteDeleteAsync(cancellationToken);
+        db.Invoices.Remove(invoice);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return NoContent();
     }
 
     [HttpGet("{invoiceId:guid}/pdf")]

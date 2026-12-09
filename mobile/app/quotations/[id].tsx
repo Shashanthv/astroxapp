@@ -42,6 +42,7 @@ export default function QuotationDetailScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const hasPermission = useAuthStore((s) => s.hasPermission);
+  const isAdmin = useAuthStore((s) => s.isAdmin());
 
   const canUpdate = hasPermission(PERMISSIONS.QUOTATIONS_UPDATE);
   const canCreate = hasPermission(PERMISSIONS.QUOTATIONS_CREATE);
@@ -147,7 +148,7 @@ export default function QuotationDetailScreen() {
         <Text style={[typography.h1, { color: theme.textPrimary, flex: 1 }]} numberOfLines={1}>
           {q?.quotationNumber ?? 'Quotation'}
         </Text>
-        {canUpdate && q?.status === 'Draft' ? (
+        {(isAdmin || (canUpdate && q?.status === 'Draft')) && q ? (
           <Pressable
             onPress={handleDelete}
             style={[styles.iconBtn, { backgroundColor: theme.dangerSoft, borderColor: theme.danger }]}

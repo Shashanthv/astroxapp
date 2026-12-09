@@ -1,15 +1,21 @@
 using AstroX.Api.Security;
+using AstroX.Application.Common.Interfaces;
 using AstroX.Application.Services.Contracts;
 using AstroX.Domain.Security;
+using AstroX.Infrastructure.Persistence;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace AstroX.Api.Controllers;
 
 [Route("api/v1/services")]
 [Authorize]
-public sealed class ServicesController(IServiceCatalogueService serviceCatalogue) : ApiControllerBase
+public sealed class ServicesController(
+    IServiceCatalogueService serviceCatalogue,
+    AstroXDbContext db,
+    ICurrentUserService currentUserService) : ApiControllerBase
 {
     [HttpGet]
     [RequirePermission(PermissionCodes.ServicesView)]
@@ -63,4 +69,44 @@ public sealed class ServicesController(IServiceCatalogueService serviceCatalogue
         [FromQuery] bool isActive,
         CancellationToken cancellationToken) =>
         ToActionResult(await serviceCatalogue.SetActiveStatusAsync(serviceId, isActive, cancellationToken));
+
+    [HttpDelete("{serviceId:guid}")]
+    [RequirePermission(PermissionCodes.ServicesManage)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Delete(Guid serviceId, CancellationToken cancellationToken)
+    {
+        if (!currentUserService.Roles.Contains("Admin", StringComparer.OrdinalIgnoreCase))
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails { Title = "Forbidden", Detail = "Only administrators can delete services." });
+
+        await db.LeadInterestedServices.Where(x => x.ServiceId == serviceId).ExecuteDeleteAsync(cancellationToken);
+        await db.ClientServices.Where(x => x.ServiceId == serviceId).ExecuteDeleteAsync(cancellationToken);
+        await db.QuotationItems.Where(x => x.ServiceId == serviceId)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.ServiceId, (Guid?)null).SetProperty(i => i.ServicePackageId, (Guid?)null), cancellationToken);
+        await db.InvoiceItems.Where(x => x.ServiceId == serviceId)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.ServiceId, (Guid?)null), cancellationToken);
+        await db.ServicePackages.Where(x => x.ServiceId == serviceId).ExecuteDeleteAsync(cancellationToken);
+        await db.Services.Where(x => x.Id == serviceId).ExecuteDeleteAsync(cancellationToken);
+
+        return NoContent();
+    }
+
+    [HttpDelete("all")]
+    [RequirePermission(PermissionCodes.ServicesManage)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteAll(CancellationToken cancellationToken)
+    {
+        if (!currentUserService.Roles.Contains("Admin", StringComparer.OrdinalIgnoreCase))
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails { Title = "Forbidden", Detail = "Only administrators can remove all services." });
+
+        await db.LeadInterestedServices.ExecuteDeleteAsync(cancellationToken);
+        await db.ClientServices.ExecuteDeleteAsync(cancellationToken);
+        await db.QuotationItems.Where(x => x.ServiceId != null || x.ServicePackageId != null)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.ServiceId, (Guid?)null).SetProperty(i => i.ServicePackageId, (Guid?)null), cancellationToken);
+        await db.InvoiceItems.Where(x => x.ServiceId != null)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.ServiceId, (Guid?)null), cancellationToken);
+        await db.ServicePackages.ExecuteDeleteAsync(cancellationToken);
+        await db.Services.ExecuteDeleteAsync(cancellationToken);
+
+        return NoContent();
+    }
 }

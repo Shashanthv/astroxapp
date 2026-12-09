@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -11,7 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, MagnifyingGlass, Package, PencilSimple, Plus, Power } from 'phosphor-react-native';
+import { ArrowLeft, MagnifyingGlass, Package, PencilSimple, Plus, Power, Trash } from 'phosphor-react-native';
 import { useAppTheme } from '../../src/theme/ThemeProvider';
 import { radii, spacing, typography } from '../../src/theme/tokens';
 import { useAuthStore } from '../../src/store/authStore';
@@ -29,6 +30,7 @@ export default function ServicesCatalogueScreen() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
 
   const canManage = hasPermission(PERMISSIONS.SERVICES_MANAGE);
+  const isAdmin = useAuthStore((s) => s.isAdmin());
   const [search, setSearch] = useState('');
   const [activeOnly, setActiveOnly] = useState(false);
 
@@ -66,13 +68,39 @@ export default function ServicesCatalogueScreen() {
             </Text>
           </View>
           {canManage ? (
-            <Pressable
-              onPress={() => router.push('/services/create')}
-              style={[styles.addBtn, { backgroundColor: theme.brand.primary }]}
-            >
-              <Plus size={18} color="#FFFFFF" weight="bold" />
-              <Text style={[typography.caption, { color: '#FFFFFF' }]}>Add</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {isAdmin && (data?.length ?? 0) > 0 ? (
+                <Pressable
+                  onPress={() => {
+                    Alert.alert(
+                      'Remove All Services',
+                      'Delete all services and packages from the database?',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'Remove All',
+                          style: 'destructive',
+                          onPress: async () => {
+                            await commercialApi.deleteAllServices();
+                            await queryClient.invalidateQueries({ queryKey: ['services'] });
+                          },
+                        },
+                      ]
+                    );
+                  }}
+                  style={[styles.iconBtn, { backgroundColor: theme.dangerSoft, borderColor: theme.danger }]}
+                >
+                  <Trash size={17} color={theme.danger} />
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={() => router.push('/services/create')}
+                style={[styles.addBtn, { backgroundColor: theme.brand.primary }]}
+              >
+                <Plus size={18} color="#FFFFFF" weight="bold" />
+                <Text style={[typography.caption, { color: '#FFFFFF' }]}>Add</Text>
+              </Pressable>
+            </View>
           ) : null}
         </View>
 
@@ -168,6 +196,26 @@ export default function ServicesCatalogueScreen() {
                     >
                       <PencilSimple size={14} color={theme.textPrimary} />
                     </Pressable>
+                    {isAdmin ? (
+                      <Pressable
+                        onPress={() => {
+                          Alert.alert('Delete Service', `Delete "${item.name}"?`, [
+                            { text: 'Cancel', style: 'cancel' },
+                            {
+                              text: 'Delete',
+                              style: 'destructive',
+                              onPress: async () => {
+                                await commercialApi.deleteService(item.id);
+                                await queryClient.invalidateQueries({ queryKey: ['services'] });
+                              },
+                            },
+                          ]);
+                        }}
+                        style={[styles.statusBtn, { backgroundColor: theme.dangerSoft }]}
+                      >
+                        <Trash size={14} color={theme.danger} />
+                      </Pressable>
+                    ) : null}
                     <Pressable
                       onPress={() => toggleMutation.mutate({ id: item.id, nextActive: !item.isActive })}
                       style={[
